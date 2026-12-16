@@ -92,7 +92,7 @@ async def student_home(
     from main import templates # Templates need to be available
 
     return templates.TemplateResponse(
-        "student_attendance.html",
+        request, "student_attendance.html",
         {
             "request": request,
             "roll_number": roll_number,
@@ -150,7 +150,7 @@ async def scan_qr_page(request: Request, roll_number: str):
     require_student_owner(roll_number, request)
     from main import templates
     return templates.TemplateResponse(
-        "scan_qr.html",
+        request, "scan_qr.html",
         {
             "request": request,
             "roll_number": roll_number,
@@ -177,7 +177,7 @@ async def submit_attendance(
 
         if datetime.datetime.now().timestamp() > data["e"]:
             return templates.TemplateResponse(
-                "scan_qr.html",
+                request, "scan_qr.html",
                 {
                     "request": request,
                     "roll_number": roll_number,
@@ -189,14 +189,14 @@ async def submit_attendance(
         client_ip = request.client.host
         if not settings.SKIP_NETWORK_CHECK and not validate_same_network(client_ip, data["ip"]):
             return templates.TemplateResponse(
-                "scan_qr.html",
+                request, "scan_qr.html",
                 {"request": request, "roll_number": roll_number, "error": "Not on the same network subnet as the instructor."},
             )
 
         course = db.query(Course).filter(Course.code == data["c"]).first()
         if not course:
             return templates.TemplateResponse(
-                "scan_qr.html",
+                request, "scan_qr.html",
                 {"request": request, "roll_number": roll_number, "error": "Invalid course QR."},
             )
 
@@ -229,7 +229,7 @@ async def submit_attendance(
         db.commit()
 
         return templates.TemplateResponse(
-            "scan_qr.html",
+            request, "scan_qr.html",
             {
                 "request": request,
                 "roll_number": roll_number,
@@ -239,6 +239,6 @@ async def submit_attendance(
 
     except ValueError as e:
         return templates.TemplateResponse(
-            "scan_qr.html",
+            request, "scan_qr.html",
             {"request": request, "roll_number": roll_number, "error": f"Invalid QR: {str(e)}"},
         )

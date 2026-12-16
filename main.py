@@ -77,19 +77,19 @@ def init_sample_data():
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request, "index.html", {"request": request})
 
 
 @app.get("/student/login", response_class=HTMLResponse)
 async def student_login_page(request: Request):
-    return templates.TemplateResponse("login_student.html", {"request": request})
+    return templates.TemplateResponse(request, "login_student.html", {"request": request})
 
 
 @app.get("/teacher/login", response_class=HTMLResponse)
 async def teacher_login_page(request: Request, db: Session = Depends(get_db)):
     from app.models import Course
     courses = db.query(Course).order_by(Course.code).all()
-    return templates.TemplateResponse("login_teacher.html", {"request": request, "courses": courses})
+    return templates.TemplateResponse(request, "login_teacher.html", {"request": request, "courses": courses})
 
 
 @app.get("/contact", response_class=HTMLResponse)
@@ -97,7 +97,7 @@ async def contact_page(request: Request):
     role = request.session.get("role")
     session_type = role if role in ("student", "teacher") else None
     return templates.TemplateResponse(
-        "contact.html",
+        request, "contact.html",
         {
             "request": request,
             "session_type": session_type,
@@ -113,7 +113,7 @@ async def about_page(request: Request):
     role = request.session.get("role")
     session_type = role if role in ("student", "teacher") else None
     return templates.TemplateResponse(
-        "about.html",
+        request, "about.html",
         {
             "request": request,
             "session_type": session_type,

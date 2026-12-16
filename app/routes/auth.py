@@ -20,7 +20,7 @@ async def student_login_action(
     if not st:
         from main import templates
         return templates.TemplateResponse(
-            "login_student.html", {"request": request, "error": "Invalid roll number"}
+            request, "login_student.html", {"request": request, "error": "Invalid roll number"}
         )
     
     # Store session
@@ -42,7 +42,7 @@ async def teacher_login_action(
     if not c:
         from main import templates
         return templates.TemplateResponse(
-            "login_teacher.html", {"request": request, "error": "Invalid Course Selection"}
+            request, "login_teacher.html", {"request": request, "error": "Invalid Course Selection"}
         )
     
     # Store session

@@ -52,7 +52,7 @@ async def teacher_dash(
     
     from main import templates
     return templates.TemplateResponse(
-        "teacher_dashboard.html",
+        request, "teacher_dashboard.html",
         {
             "request": request,
             "course_code": course_code,
@@ -98,7 +98,7 @@ async def qr_attendance_page(
 
     from main import templates
     return templates.TemplateResponse(
-        "qr_attendance.html",
+        request, "qr_attendance.html",
         {
             "request": request,
             "course_code": course_code,
@@ -170,7 +170,7 @@ async def manual_att_page(
 
     from main import templates
     return templates.TemplateResponse(
-        "manual_attendance.html",
+        request, "manual_attendance.html",
         {
             "request": request,
             "course_code": course_code,
