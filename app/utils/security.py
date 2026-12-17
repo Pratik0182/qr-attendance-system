@@ -37,16 +37,22 @@ def verify_signed_token(token: str) -> dict:
     try:
         decoded_bytes = base64.urlsafe_b64decode(token.encode())
         token_data = json.loads(decoded_bytes.decode())
-        payload_json = json.dumps(token_data["payload"], sort_keys=True)
+        if not isinstance(token_data, dict):
+            raise ValueError("Token payload wrapper must be a JSON object")
+        payload = token_data["payload"]
+        sig = token_data["sig"]
+        if not isinstance(payload, dict) or not isinstance(sig, str):
+            raise ValueError("Token payload must be an object and signature must be a string")
+        payload_json = json.dumps(payload, sort_keys=True)
         expected_sig = hmac.new(
             settings.QR_SECRET_KEY.encode(),
             payload_json.encode(),
             hashlib.sha256,
         ).hexdigest()
-        if not hmac.compare_digest(token_data["sig"], expected_sig):
+        if not hmac.compare_digest(sig, expected_sig):
             logger.warning("Token signature mismatch detected.")
             raise ValueError("Invalid token signature")
-        return token_data["payload"]
-    except (json.JSONDecodeError, KeyError, base64.binascii.Error) as e:
+        return payload
+    except (json.JSONDecodeError, KeyError, TypeError, UnicodeDecodeError, base64.binascii.Error) as e:
         logger.warning(f"Failed to decode or verify token: {e}")
         raise ValueError(f"Invalid token format: {e}")
