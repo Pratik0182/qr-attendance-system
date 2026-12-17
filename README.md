@@ -46,10 +46,10 @@ Open [localhost:8000](http://localhost:8000). On first startup, the app creates 
 
 ## Testing
 
-Verify the FastAPI application imports and route registration from the virtual environment:
+Run the security, subnet validation, and route integration tests from the virtual environment:
 
 ```bash
-python -c "import main; print(len(main.app.routes))"
+python -m unittest discover -s tests -v
 ```
 
 ## Architecture
