@@ -119,7 +119,10 @@ async def get_attendance_json(
         return JSONResponse(status_code=404, content={"error": "Not found"})
 
     # Filter attendance for month
-    start = datetime.datetime(year, month, 1)
+    try:
+        start = datetime.datetime(year, month, 1)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid year or month") from exc
     if month == 12:
         end = datetime.datetime(year + 1, 1, 1)
     else:
@@ -169,13 +172,20 @@ async def submit_attendance(
 ):
     require_student_owner(roll_number, request)
     st = db.query(Student).filter(Student.roll_number == roll_number).first()
+    if not st:
+        raise HTTPException(status_code=404, detail="Student not found")
     from main import templates
 
     try:
         data = verify_signed_token(qr_token)
         # data = {"t": timestamp, "ip": creator_ip, "c": course_code, "e": expiry}
+        expiry_ts = data.get("e")
+        creator_ip = data.get("ip")
+        course_code = data.get("c")
+        if not isinstance(expiry_ts, (int, float)) or not isinstance(creator_ip, str) or not isinstance(course_code, str):
+            raise ValueError("Missing or invalid QR payload fields")
 
-        if datetime.datetime.now().timestamp() > data["e"]:
+        if datetime.datetime.now().timestamp() > expiry_ts:
             return templates.TemplateResponse(
                 request, "scan_qr.html",
                 {
@@ -186,14 +196,14 @@ async def submit_attendance(
             )
 
         # Subnet check if security settings allow/require it
-        client_ip = request.client.host
-        if not settings.SKIP_NETWORK_CHECK and not validate_same_network(client_ip, data["ip"]):
+        client_ip = request.client.host if request.client else ""
+        if not settings.SKIP_NETWORK_CHECK and not validate_same_network(client_ip, creator_ip):
             return templates.TemplateResponse(
                 request, "scan_qr.html",
                 {"request": request, "roll_number": roll_number, "error": "Not on the same network subnet as the instructor."},
             )
 
-        course = db.query(Course).filter(Course.code == data["c"]).first()
+        course = db.query(Course).filter(Course.code == course_code).first()
         if not course:
             return templates.TemplateResponse(
                 request, "scan_qr.html",

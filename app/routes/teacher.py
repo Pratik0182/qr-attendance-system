@@ -12,6 +12,16 @@ from app.utils.security import create_signed_token
 router = APIRouter(prefix="/teacher", tags=["Teacher"])
 
 
+def _parse_attendance_date(attendance_date: str) -> datetime.datetime:
+    try:
+        return datetime.datetime.strptime(attendance_date, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid attendance_date, expected YYYY-MM-DD",
+        ) from exc
+
+
 @router.get("/dashboard/{course_code}", response_class=HTMLResponse)
 async def teacher_dash(
     request: Request,
@@ -73,7 +83,7 @@ async def qr_attendance_page(
     course = db.query(Course).filter(Course.code == course_code).first()
     if not course: raise HTTPException(404)
 
-    dt = datetime.datetime.strptime(attendance_date, "%Y-%m-%d") if attendance_date else (course.qr_date or datetime.datetime.now())
+    dt = _parse_attendance_date(attendance_date) if attendance_date else (course.qr_date or datetime.datetime.now())
     selected_date_str = dt.strftime("%Y-%m-%d")
 
     records = []
@@ -124,12 +134,19 @@ async def teacher_generate_qr(
     course = db.query(Course).filter(Course.code == course_code).first()
     if not course: raise HTTPException(404)
 
-    dt = datetime.datetime.strptime(attendance_date, "%Y-%m-%d")
+    if validity_seconds <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="validity_seconds must be positive",
+        )
+
+    dt = _parse_attendance_date(attendance_date)
     expiry_dt = datetime.datetime.now() + datetime.timedelta(seconds=validity_seconds)
-    
+    client_host = request.client.host if request.client else "127.0.0.1"
+
     token_payload = {
         "t": int(datetime.datetime.now().timestamp()),
-        "ip": request.client.host,
+        "ip": client_host,
         "c": course_code,
         "e": int(expiry_dt.timestamp())
     }
@@ -157,7 +174,7 @@ async def manual_att_page(
 
     students_list = []
     if attendance_date:
-        dt = datetime.datetime.strptime(attendance_date, "%Y-%m-%d")
+        dt = _parse_attendance_date(attendance_date)
         current_atts = db.query(Attendance).filter(
             and_(Attendance.course_id == course.id, Attendance.date == dt)
         ).all()
@@ -184,6 +201,7 @@ async def manual_att_page(
 
 @router.post("/manual-attendance/{course_code}")
 async def teacher_set_manual_date(attendance_date: str = Form(...)):
+    _parse_attendance_date(attendance_date)
     return RedirectResponse(
         url=f"?attendance_date={attendance_date}",
         status_code=status.HTTP_303_SEE_OTHER
@@ -200,7 +218,7 @@ async def teacher_save_manual_attendance(
     course = db.query(Course).filter(Course.code == course_code).first()
     if not course: raise HTTPException(404)
 
-    dt = datetime.datetime.strptime(attendance_date, "%Y-%m-%d")
+    dt = _parse_attendance_date(attendance_date)
     form_data = await request.form()
 
     # Bulk update/mark
