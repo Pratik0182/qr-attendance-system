@@ -30,10 +30,19 @@
 
     {% if seed_demo_enabled %}
       <div class="demo-creds">
-        <strong>Demo faculty accounts</strong><br>
-        Instructor: <code>r.verma@demo.edu</code> / <code>FacultyDemo@2026</code><br>
-        Admin: <code>admin@demo.edu</code> / <code>AdminDemo@2026</code>
+        <strong>Try a demo account</strong>
+        <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="fillDemoFaculty('r.verma@demo.edu', 'FacultyDemo@2026')">Instructor</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="fillDemoFaculty('admin@demo.edu', 'AdminDemo@2026')">Admin (all courses)</button>
+        </div>
       </div>
+      <script>
+        function fillDemoFaculty(email, pwd) {
+          document.getElementById("email").value = email;
+          document.getElementById("password").value = pwd;
+          document.getElementById("email").focus();
+        }
+      </script>
     {% endif %}
 
     <p style="margin:20px 0 0; font-size:0.86rem; color:var(--text-muted); text-align:center;">

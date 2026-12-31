@@ -5,6 +5,7 @@ import os
 import re
 import tempfile
 import unittest
+from unittest import mock
 from http.cookies import SimpleCookie
 from urllib.parse import urlencode
 
@@ -505,6 +506,16 @@ class RouteIntegrationTests(unittest.TestCase):
             )
             statuses.append(code)
         self.assertIn(429, statuses)
+
+    def test_demo_buttons_hidden_when_seed_demo_disabled(self):
+        with mock.patch("app.templating.settings.SEED_DEMO", False):
+            code, _, html, _ = _call_asgi("GET", "/student/login")
+            self.assertEqual(code, 200)
+            self.assertNotIn("fillDemoStudent", html)
+
+            code, _, html, _ = _call_asgi("GET", "/teacher/login")
+            self.assertEqual(code, 200)
+            self.assertNotIn("fillDemoFaculty", html)
 
     def test_calendar_validation(self):
         _, _, _, s1_cookies, _ = self._login_student("24CS001", "StudentPass@123")

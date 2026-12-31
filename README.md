@@ -52,49 +52,39 @@ Fast, anti-proxy classroom attendance for college departments. Built with FastAP
 ### Student Attendance Summary & Shortage Alerts
 ![Student attendance dashboard](assets/screenshots/05-student-attendance.png)
 
-## Local Setup
+## Local Setup (1 Command)
 
 Requires Python 3.11 or 3.12.
 
-```bash
-git clone https://github.com/Pratik0182/qr-attendance-system.git
-cd qr-attendance-system
-
-python -m venv venv
-# Windows PowerShell:
-.\venv\Scripts\Activate.ps1
-# macOS / Linux:
-source venv/bin/activate
-
-python -m pip install -r requirements.txt
-cp .env.example .env
+```powershell
+# Windows PowerShell
+.\run.ps1
 ```
-
-Initialize a local database with fictional demo courses and accounts (`SEED_DEMO=1` is explicit opt-in only):
 
 ```bash
 # macOS / Linux
-SEED_DEMO=1 python -m scripts.init_db
-SEED_DEMO=1 uvicorn main:app --reload
-
-# Windows PowerShell
-$env:SEED_DEMO="1"
-python -m scripts.init_db
-uvicorn main:app --reload
+chmod +x run.sh
+./run.sh
 ```
 
-Open `http://127.0.0.1:8000`. When `SEED_DEMO=1`, the sign-in pages show sample credentials for:
+That creates the virtual environment, installs dependencies, seeds fictional demo data (`SEED_DEMO=1`), and starts the app at `http://127.0.0.1:8000`. The sign-in pages include one-click **Try a demo account** buttons whenever `SEED_DEMO=1`.
+
+Demo credentials (for manual entry):
 - Admin: `admin@demo.edu` / `AdminDemo@2026`
 - Instructor: `r.verma@demo.edu` / `FacultyDemo@2026`
 - Student: `24CS001` or `24CS005` / `StudentDemo@2026`
 
 ## Production Deployment
 
-This app includes [vercel.json](vercel.json) for Vercel Python deployments and also runs cleanly on Render, Railway, or Fly.io with Uvicorn.
+### Option A: Simplest (Render Blueprint)
+This repository includes [render.yaml](render.yaml), which automatically provisions a free PostgreSQL database, generates `SECRET_KEY`, configures HTTPS cookies, and sets `/health`.
 
-### Required Environment Variables
+1. On Render, click **New +** -> **Blueprint** and connect this GitHub repo.
+2. Fill in only two fields when prompted: `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`.
+3. Click **Apply**. Once live, sign in at `/teacher/login` with those admin credentials to add instructors, create courses, and import student rosters via CSV.
 
-See [.env.example](.env.example) for the complete list.
+### Option B: Vercel + Neon Postgres
+This app also includes [vercel.json](vercel.json) for Vercel Python deployments. Set these env vars in the Vercel dashboard (see [.env.example](.env.example) for optional settings):
 
 | Variable | Production Value | Purpose |
 | --- | --- | --- |
