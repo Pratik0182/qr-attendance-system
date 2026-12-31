@@ -1,129 +1,125 @@
-import os
 import logging
-from fastapi import FastAPI, Request, Depends
-from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from sqlalchemy.orm import Session
-from sqlalchemy import inspect
 
 from app.config import settings
-from app.database import engine, get_db, Base, SessionLocal
-from app.models import Student, Course
-from app.utils.security import hash_password
+from app.database import check_db_connectivity
 from app.routes import auth, student, teacher
+from app.services.seed_service import init_db
+from app.templating import templates
 
-# Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Secure QR Attendance System", debug=settings.DEBUG)
 
-# Session middleware for auth
-app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY)
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
+        if settings.IS_PRODUCTION:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+        return response
 
-# Static and Templates
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    try:
+        init_db()
+    except Exception as exc:
+        logger.error("Startup DB initialization warning: %s", exc)
+    yield
+
+
+app = FastAPI(
+    title="QR Attendance System",
+    description="Classroom attendance tracking with rotating signed QR codes.",
+    debug=settings.DEBUG,
+    lifespan=lifespan,
+)
+
+# Order matters: Security headers wrap SessionMiddleware
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.SECRET_KEY,
+    session_cookie=settings.SESSION_COOKIE_NAME,
+    same_site="lax",
+    https_only=settings.SESSION_COOKIE_SECURE,
+    max_age=settings.SESSION_MAX_AGE_SECONDS,
+)
+app.add_middleware(SecurityHeadersMiddleware)
+
 app.mount("/static", StaticFiles(directory="static"), name="static")
-app.mount("/assets", StaticFiles(directory="assets"), name="assets")
-templates = Jinja2Templates(directory="templates")
 
-# Include Routers
 app.include_router(auth.router)
 app.include_router(student.router)
 app.include_router(teacher.router)
 
 
-@app.on_event("startup")
-def startup_event():
-    """Verify DB on startup without nuking it unless explicitly told."""
-    insp = inspect(engine)
-    if not insp.has_table("courses") or not insp.has_table("students"):
-        logger.info("Initializing database for the first time...")
-        Base.metadata.create_all(bind=engine)
-        init_sample_data()
-    else:
-        logger.info("Schema verified. Ready.")
+@app.exception_handler(HTTPException)
+async def custom_http_exception_handler(request: Request, exc: HTTPException):
+    accept = request.headers.get("accept", "").lower()
+    is_api = "/api/" in request.url.path or "application/json" in accept
+    if is_api:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+        login_url = "/student/login" if request.url.path.startswith("/student") else "/teacher/login"
+        return RedirectResponse(url=login_url, status_code=status.HTTP_303_SEE_OTHER)
+    return templates.TemplateResponse(
+        request,
+        "error.html",
+        {"status_code": exc.status_code, "detail": exc.detail},
+        status_code=exc.status_code,
+    )
 
 
-def init_sample_data():
-    """Load default subjects and students with hashed passwords."""
-    db = SessionLocal()
-    try:
-        courses = [
-            "CSBB 251: Computer Architecture and Organization",
-            "CSBB 252: Artificial Intelligence",
-            "CSBB 254: Software Engineering",
-            "HMBB 251: Professional Communication",
-            "ECBB 254: Communication Systems",
-            "CSPB 200: Project II"
-        ]
-        s_pwd = hash_password(settings.DEFAULT_STUDENT_PASSWORD)
-        t_pwd = hash_password(settings.DEFAULT_TEACHER_PASSWORD)
-
-        for c_code in courses:
-            if not db.query(Course).filter(Course.code == c_code).first():
-                db.add(Course(code=c_code, teacher_password_hash=t_pwd))
-        
-        for i in range(66, 99):
-            roll = f"2312100{i:02d}"
-            if not db.query(Student).filter(Student.roll_number == roll).first():
-                db.add(Student(roll_number=roll, password_hash=s_pwd))
-        
-        db.commit()
-    finally:
-        db.close()
+@app.get("/health")
+async def health_check():
+    ok, backend = check_db_connectivity()
+    payload = {
+        "status": "ok" if ok else "degraded",
+        "database": backend,
+        "environment": settings.APP_ENV,
+    }
+    return JSONResponse(
+        status_code=status.HTTP_200_OK if ok else status.HTTP_503_SERVICE_UNAVAILABLE,
+        content=payload,
+    )
 
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse(request, "index.html", {"request": request})
-
-
-@app.get("/student/login", response_class=HTMLResponse)
-async def student_login_page(request: Request):
-    return templates.TemplateResponse(request, "login_student.html", {"request": request})
-
-
-@app.get("/teacher/login", response_class=HTMLResponse)
-async def teacher_login_page(request: Request, db: Session = Depends(get_db)):
-    from app.models import Course
-    courses = db.query(Course).order_by(Course.code).all()
-    return templates.TemplateResponse(request, "login_teacher.html", {"request": request, "courses": courses})
-
-
-@app.get("/contact", response_class=HTMLResponse)
-async def contact_page(request: Request):
     role = request.session.get("role")
-    session_type = role if role in ("student", "teacher") else None
-    return templates.TemplateResponse(
-        request, "contact.html",
-        {
-            "request": request,
-            "session_type": session_type,
-            "role_info": "Support",
-            "roll_number": request.session.get("roll_number", ""),
-            "course_code": request.session.get("course_code", ""),
-        }
-    )
+    if role == "student" and request.session.get("roll_number"):
+        return RedirectResponse(
+            url=f"/student/attendance/{request.session['roll_number']}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    if role in ("teacher", "admin") and request.session.get("faculty_id"):
+        return RedirectResponse(url="/teacher", status_code=status.HTTP_303_SEE_OTHER)
+    return templates.TemplateResponse(request, "index.html")
 
 
 @app.get("/about", response_class=HTMLResponse)
 async def about_page(request: Request):
-    role = request.session.get("role")
-    session_type = role if role in ("student", "teacher") else None
-    return templates.TemplateResponse(
-        request, "about.html",
-        {
-            "request": request,
-            "session_type": session_type,
-            "role_info": "",
-            "roll_number": request.session.get("roll_number", ""),
-            "course_code": request.session.get("course_code", ""),
-        }
-    )
+    return templates.TemplateResponse(request, "about.html")
+
+
+@app.get("/contact", response_class=HTMLResponse)
+async def contact_page(request: Request):
+    return templates.TemplateResponse(request, "contact.html")
 
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

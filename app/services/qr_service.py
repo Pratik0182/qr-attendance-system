@@ -1,14 +1,19 @@
-import qrcode
-import io
 import base64
+import io
+import qrcode
 
 
 def generate_qr_image_b64(data: str) -> str:
-    """Generate a QR code image as a base64-encoded string."""
-    qr = qrcode.QRCode(version=1, box_size=10, border=5)
+    """Generate a high-contrast QR code PNG as a base64-encoded string."""
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=12,
+        border=3,
+    )
     qr.add_data(data)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
+    img = qr.make_image(fill_color="#000000", back_color="#FFFFFF")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
-    return base64.b64encode(buf.getvalue()).decode()
+    return base64.b64encode(buf.getvalue()).decode("ascii")
