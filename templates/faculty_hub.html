@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% block title %}Faculty Hub{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Faculty workspace</h1>
+      <p class="page-subtitle">
+        Signed in as <strong>{{ faculty.name }}</strong>
+        {% if faculty.role == 'admin' %}
+          <span class="badge badge-accent" style="margin-left:6px;">Admin</span>
+        {% endif %}
+      </p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <a href="#createCourse" class="btn btn-primary">New course</a>
+    </div>
+  </div>
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if notice %}
+    <div class="alert alert-success" role="status">{{ notice }}</div>
+  {% endif %}
+
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-label">Assigned courses</div>
+      <div class="metric-value">{{ total_courses }}</div>
+      <div class="metric-note">Active this term</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Total enrollments</div>
+      <div class="metric-value">{{ total_enrolled }}</div>
+      <div class="metric-note">Across all sections</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Live sessions</div>
+      <div class="metric-value" style="color:var(--success);">{{ active_sessions_count }}</div>
+      <div class="metric-note">Active or paused</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Below threshold</div>
+      <div class="metric-value" style="color:{% if total_shortage > 0 %}var(--danger){% else %}var(--text){% endif %};">{{ total_shortage }}</div>
+      <div class="metric-note">Student-course alerts</div>
+    </div>
+  </div>
+
+  {% if course_cards %}
+    <div class="courses-grid" style="margin-bottom:28px;">
+      {% for item in course_cards %}
+        {% set c = item.course %}
+        <article class="course-card">
+          <div class="course-card-top">
+            <span class="course-code">{{ c.code }}</span>
+            {% if item.active_session %}
+              <span class="badge badge-success"><span class="live-dot"></span> Live</span>
+            {% elif item.shortage_count > 0 %}
+              <span class="badge badge-warning">{{ item.shortage_count }} shortage</span>
+            {% else %}
+              <span class="badge badge-neutral">Sec {{ c.section }}</span>
+            {% endif %}
+          </div>
+          <h2 class="course-title">{{ c.title }}</h2>
+          <div class="course-meta">
+            {{ c.department }} &middot; Section {{ c.section }}{% if c.semester %} &middot; {{ c.semester }}{% endif %}
+          </div>
+          <div class="course-stats">
+            <div>
+              <span class="course-stat-val">{{ item.enrolled_count }}</span>
+              <span class="course-stat-lbl">Students</span>
+            </div>
+            <div>
+              <span class="course-stat-val">{{ item.total_sessions }}</span>
+              <span class="course-stat-lbl">Sessions</span>
+            </div>
+            <div>
+              <span class="course-stat-val" style="color:{% if item.total_sessions > 0 and item.avg_attendance_pct < c.min_attendance_pct %}var(--danger){% else %}var(--success){% endif %};">
+                {% if item.total_sessions > 0 %}{{ '%.0f'|format(item.avg_attendance_pct) }}%{% else %}--{% endif %}
+              </span>
+              <span class="course-stat-lbl">Average</span>
+            </div>
+          </div>
+          <div class="course-actions">
+            <a class="btn btn-primary btn-sm" style="flex:1;" href="/teacher/dashboard/{{ c.code }}">Manage course</a>
+            <a class="btn btn-secondary btn-sm" href="/teacher/courses/{{ c.code }}/roster">Roster</a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card card-pad" style="text-align:center; margin-bottom:28px;">
+      <h2 class="card-title" style="margin-bottom:6px;">No courses assigned yet</h2>
+      <p style="margin:0; color:var(--text-muted); font-size:0.9rem;">Create your first course below to enroll students and start taking attendance.</p>
+    </div>
+  {% endif %}
+
+  <div class="two-col" id="createCourse">
+    <section class="card card-pad">
+      <h2 class="card-title" style="margin-bottom:4px;">Create course / section</h2>
+      <p class="card-meta" style="margin:0 0 18px;">Codes must be URL-safe (letters, digits, hyphens, underscores).</p>
+      <form method="post" action="/teacher/courses" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid">
+          <div class="field">
+            <label for="c_code">Course code</label>
+            <input class="input mono" id="c_code" name="code" placeholder="CSBB301" required>
+          </div>
+          <div class="field">
+            <label for="c_section">Section</label>
+            <input class="input" id="c_section" name="section" value="A" required>
+          </div>
+          <div class="field span-2">
+            <label for="c_title">Course title</label>
+            <input class="input" id="c_title" name="title" placeholder="Operating Systems" required>
+          </div>
+          <div class="field">
+            <label for="c_dept">Department</label>
+            <input class="input" id="c_dept" name="department" value="{{ faculty.department or 'CSE' }}" required>
+          </div>
+          <div class="field">
+            <label for="c_sem">Semester</label>
+            <input class="input" id="c_sem" name="semester" placeholder="Spring 2026">
+          </div>
+          <div class="field">
+            <label for="c_min">Minimum % threshold</label>
+            <input class="input tabular" id="c_min" type="number" name="min_attendance_pct" min="1" max="100" value="75" required>
+          </div>
+          {% if faculty.role == 'admin' %}
+          <div class="field">
+            <label for="c_teacher">Assigned instructor</label>
+            <select class="select" id="c_teacher" name="teacher_id">
+              {% for f in faculty_list %}
+                <option value="{{ f.id }}" {% if f.id == faculty.id %}selected{% endif %}>{{ f.name }} ({{ f.role }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+        </div>
+        <button type="submit" class="btn btn-primary">Create course</button>
+      </form>
+    </section>
+
+    {% if faculty.role == 'admin' %}
+    <section class="card card-pad">
+      <h2 class="card-title" style="margin-bottom:4px;">Add faculty account</h2>
+      <p class="card-meta" style="margin:0 0 18px;">Only administrators can provision new teacher or admin accounts.</p>
+      <form method="post" action="/teacher/admin/faculty" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid">
+          <div class="field span-2">
+            <label for="f_name">Full name</label>
+            <input class="input" id="f_name" name="name" placeholder="Dr. Kavita Rao" required>
+          </div>
+          <div class="field span-2">
+            <label for="f_email">Department email</label>
+            <input class="input" id="f_email" type="email" name="email" placeholder="k.rao@institute.edu" required>
+          </div>
+          <div class="field">
+            <label for="f_dept">Department</label>
+            <input class="input" id="f_dept" name="department" value="Computer Science">
+          </div>
+          <div class="field">
+            <label for="f_role">Role</label>
+            <select class="select" id="f_role" name="role">
+              <option value="teacher" selected>Instructor</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div class="field span-2">
+            <label for="f_pwd">Temporary password (min 8 chars)</label>
+            <input class="input" id="f_pwd" type="password" name="password" minlength="8" required>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-secondary">Create faculty account</button>
+      </form>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

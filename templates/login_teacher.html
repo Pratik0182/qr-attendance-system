@@ -1,47 +1,44 @@
 {% extends 'base.html' %}
+{% block title %}Faculty Sign In{% endblock %}
+
 {% block content %}
-<div style="max-width: 440px; margin: 100px auto; padding: 0 20px;">
-    <div class="glass-card" style="padding: 40px;">
-        <div style="text-align: center; margin-bottom: 32px;">
-            <div style="font-size: 3rem; margin-bottom: 12px;">👨‍🏫</div>
-            <h2 style="font-size: 2rem; font-weight: 800; margin-bottom: 8px;">Teacher Login</h2>
-            <p style="opacity: 0.7; font-size: 0.9rem;">Please select your course code to log in.</p>
-        </div>
+<div class="auth-shell">
+  <div class="auth-card">
+    <div class="breadcrumb"><a href="/">Home</a> / Faculty</div>
+    <h1>Faculty sign in</h1>
+    <p class="lead">Sign in with your department email to manage courses, rosters, and live QR sessions.</p>
 
-        {% if error %}
-        <div style="background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 24px; font-size: 14px; text-align: center; border: 1px solid rgba(239, 68, 68, 0.2);">
-            {{ error }}
-        </div>
-        {% endif %}
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
 
-        <form method="post" style="display: flex; flex-direction: column; gap: 20px;">
-            <div>
-                <label for="course_code" style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; opacity: 0.9;">Choose Course Code</label>
-                <select id="course_code" name="course_code" required
-                        style="width: 100%; padding: 14px 16px; font-size: 16px; border-radius: 10px; border: 1px solid var(--card-border); background: var(--bg-color); color: var(--text-color); transition: border-color 0.2s, box-shadow 0.2s; cursor: pointer;">
-                    <option value="" disabled selected>Select Course Code</option>
-                    {% for course in courses %}
-                    <option value="{{ course.code }}">{{ course.code }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            
-            <button type="submit" class="btn-primary" style="width: 100%; font-size: 16px; padding: 14px; background: #10b981;">
-                Access Dashboard
-            </button>
-        </form>
+    <form method="post" action="/teacher/login" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-        <div style="margin-top: 24px; text-align: center; font-size: 13px; opacity: 0.6;">
-            Are you a student? <a href="/student/login" style="color: #10b981; font-weight: 600; text-decoration: none;">Login here</a>
-        </div>
-    </div>
+      <div class="field">
+        <label for="email">Department email</label>
+        <input class="input" type="email" id="email" name="email" value="{{ email_value or '' }}" placeholder="name@institute.edu" autocomplete="username" required autofocus>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input class="input" type="password" id="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
+      </div>
+
+      <button type="submit" class="btn btn-success btn-lg btn-block">Sign in to dashboard</button>
+    </form>
+
+    {% if seed_demo_enabled %}
+      <div class="demo-creds">
+        <strong>Demo faculty accounts</strong><br>
+        Instructor: <code>r.verma@demo.edu</code> / <code>FacultyDemo@2026</code><br>
+        Admin: <code>admin@demo.edu</code> / <code>AdminDemo@2026</code>
+      </div>
+    {% endif %}
+
+    <p style="margin:20px 0 0; font-size:0.86rem; color:var(--text-muted); text-align:center;">
+      Student? <a href="/student/login">Sign in to student portal</a>
+    </p>
+  </div>
 </div>
-
-<style>
-    select:focus {
-        outline: none;
-        border-color: #10b981;
-        box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.15);
-    }
-</style>
 {% endblock %}

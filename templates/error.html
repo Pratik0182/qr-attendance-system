@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Error {{ status_code }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <div class="auth-card" style="text-align:center;">
+    <span class="badge badge-danger" style="margin-bottom:14px;">HTTP {{ status_code }}</span>
+    <h1 style="margin-bottom:10px;">
+      {% if status_code == 403 %}Access denied{% elif status_code == 404 %}Page not found{% else %}Something went wrong{% endif %}
+    </h1>
+    <p class="lead" style="margin-bottom:24px;">{{ detail }}</p>
+    <a href="/" class="btn btn-primary">Return home</a>
+  </div>
+</div>
+{% endblock %}

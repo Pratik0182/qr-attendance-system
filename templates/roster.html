@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+{% block title %}Roster: {{ course.code }}{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-head">
+    <div>
+      <div class="breadcrumb">
+        <a href="/teacher">Courses</a> /
+        <a href="/teacher/dashboard/{{ course.code }}" class="mono">{{ course.code }}</a> /
+        Roster
+      </div>
+      <h1 class="page-title">Enrolled roster</h1>
+      <p class="page-subtitle">{{ course.title }} &middot; {{ students|length }} students enrolled</p>
+    </div>
+    <a href="/teacher/dashboard/{{ course.code }}" class="btn btn-secondary">Back to course</a>
+  </div>
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if notice %}
+    <div class="alert alert-success" role="status">{{ notice }}</div>
+  {% endif %}
+
+  {% if import_report %}
+    <div class="alert {% if import_report.errors %}alert-warning{% else %}alert-success{% endif %}" style="display:block;">
+      <strong>CSV import complete:</strong>
+      {{ import_report.created }} new accounts created, {{ import_report.enrolled }} enrolled, {{ import_report.already_enrolled }} already enrolled.
+      {% if import_report.errors %}
+        <ul style="margin:8px 0 0; padding-left:18px; font-size:0.84rem;">
+          {% for err in import_report.errors[:15] %}
+            <li>{{ err }}</li>
+          {% endfor %}
+          {% if import_report.errors|length > 15 %}
+            <li>...and {{ import_report.errors|length - 15 }} more error(s).</li>
+          {% endif %}
+        </ul>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div class="split-layout">
+    <div class="form-stack">
+      <section class="card card-pad">
+        <h2 class="card-title" style="margin-bottom:4px;">Bulk import via CSV</h2>
+        <p class="card-meta" style="margin:0 0 14px;">
+          Columns: <code class="mono">roll_number</code> (required), <code class="mono">name</code>, <code class="mono">email</code>, <code class="mono">program</code>, <code class="mono">password</code>.
+        </p>
+        <form method="post" action="/teacher/courses/{{ course.code }}/roster/import" enctype="multipart/form-data" class="form-stack">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="field">
+            <label for="csv_file">CSV file (max 2 MB)</label>
+            <input class="input" type="file" id="csv_file" name="csv_file" accept=".csv,text/csv" required>
+          </div>
+          <div class="field">
+            <label for="default_password">Default password for new students</label>
+            <input class="input" type="password" id="default_password" name="default_password" placeholder="Optional if CSV has password column">
+            <div class="hint">Students should change this or receive unique credentials per row.</div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Upload and enroll</button>
+        </form>
+      </section>
+
+      <section class="card card-pad">
+        <h2 class="card-title" style="margin-bottom:14px;">Add single student</h2>
+        <form method="post" action="/teacher/courses/{{ course.code }}/roster/add" class="form-stack">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="field">
+            <label for="roll_number">Roll number</label>
+            <input class="input mono" id="roll_number" name="roll_number" placeholder="24CS020" required>
+          </div>
+          <div class="field">
+            <label for="s_name">Full name</label>
+            <input class="input" id="s_name" name="name" placeholder="Anjali Verma">
+          </div>
+          <div class="field">
+            <label for="s_email">Email (optional)</label>
+            <input class="input" id="s_email" type="email" name="email" placeholder="anjali@institute.edu">
+          </div>
+          <div class="field">
+            <label for="s_program">Program (optional)</label>
+            <input class="input" id="s_program" name="program" placeholder="B.Tech CSE">
+          </div>
+          <div class="field">
+            <label for="s_pwd">Password (for new student accounts)</label>
+            <input class="input" id="s_pwd" type="password" name="password" placeholder="Minimum 6 characters">
+          </div>
+          <button type="submit" class="btn btn-secondary btn-block">Add &amp; enroll</button>
+        </form>
+      </section>
+    </div>
+
+    <section class="card" style="overflow:hidden;">
+      <div class="card-header">
+        <h2 class="card-title">Students in {{ course.code }}</h2>
+        <span class="card-meta tabular">{{ students|length }} total</span>
+      </div>
+      {% if students %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Roll no.</th>
+                <th>Name</th>
+                <th>Program</th>
+                <th class="num">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in students %}
+                <tr>
+                  <td class="mono" style="font-weight:600;">{{ s.roll_number }}</td>
+                  <td>
+                    <div style="font-weight:600;">{{ s.name or s.roll_number }}</div>
+                    {% if s.email %}<div style="font-size:0.78rem; color:var(--text-subtle);">{{ s.email }}</div>{% endif %}
+                  </td>
+                  <td>{{ s.program or '--' }}</td>
+                  <td class="num">
+                    <form method="post" action="/teacher/courses/{{ course.code }}/roster/{{ s.id }}/remove" style="margin:0;">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                      <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--danger);">Remove</button>
+                    </form>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="card-pad" style="color:var(--text-muted); font-size:0.9rem;">
+          No students enrolled yet. Add a student manually or upload a CSV file.
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

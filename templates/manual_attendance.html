@@ -1,153 +1,121 @@
 {% extends 'base.html' %}
+{% block title %}Manual Attendance: {{ course.code }}{% endblock %}
+
 {% block content %}
-<div style="max-width: 1000px; margin: 40px auto; padding: 0 20px;">
-    <!-- Header -->
-    <div style="margin-bottom: 40px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 20px;">
-        <div>
-            <h1 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.02em;">
-                Manual <span style="color: #10b981;">Registry</span>
-            </h1>
-            <p style="opacity: 0.7; font-size: 1.1rem;">Updating records for: <span style="font-weight: 700; color: #10b981;">{{ course_code }}</span></p>
-        </div>
-        <div style="background: rgba(16, 185, 129, 0.1); padding: 8px 16px; border-radius: 50px; font-size: 14px; font-weight: 700; color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2);">
-            ✍️ Manual Override Mode
-        </div>
+<div class="container">
+  <div class="page-head">
+    <div>
+      <div class="breadcrumb">
+        <a href="/teacher">Courses</a> /
+        <a href="/teacher/dashboard/{{ course.code }}" class="mono">{{ course.code }}</a> /
+        Manual grid
+      </div>
+      <h1 class="page-title">{{ session.title or session.session_date.isoformat() }}</h1>
+      <p class="page-subtitle">
+        <span class="mono">{{ session.session_date.isoformat() }}</span> &middot;
+        <span class="tabular">{{ feed.present_count }} present, {{ feed.excused_count }} excused, {{ feed.absent_count }} absent</span>
+      </p>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      {% if session.status != 'ended' %}
+        <a href="/teacher/sessions/{{ session.id }}/project" class="btn btn-primary btn-sm">Projector QR</a>
+      {% endif %}
+      <a href="/teacher/sessions/{{ session.id }}/export.csv" class="btn btn-secondary btn-sm">Export session CSV</a>
+    </div>
+  </div>
+
+  {% if saved %}
+    <div class="alert alert-success" role="status">Attendance changes saved. Existing QR scan timestamps were preserved for unchanged entries.</div>
+  {% endif %}
+
+  <form method="post" action="/teacher/sessions/{{ session.id }}/manual" class="card" style="overflow:hidden;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Roster overrides</h2>
+        <div class="card-meta">Use Tab / arrow keys to switch Present, Excused, or Absent quickly.</div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" id="markAllPresent">All present</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="markAllAbsent">All absent</button>
+        <button type="submit" class="btn btn-success btn-sm">Save changes</button>
+      </div>
     </div>
 
-    <!-- Date Selection Tool -->
-    <div class="glass-card" style="padding: 32px; margin-bottom: 48px; border-left: 6px solid #10b981;">
-        <h3 style="margin: 0 0 20px; font-size: 1.1rem; font-weight: 800; display: flex; align-items: center; gap: 10px;">
-            <span style="font-size: 1.4rem;">📅</span> Select Registry Date
-        </h3>
-        <form method="post" action="/teacher/manual-attendance/{{ course_code }}" style="display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap;">
-            <div style="flex: 1; min-width: 200px;">
-                <label for="attendance_date" style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; opacity: 0.8;">Target Date</label>
-                <input type="date" id="attendance_date" name="attendance_date" required 
-                       value="{{ attendance_date if attendance_date else '' }}"
-                       style="width: 100%; padding: 12px 16px; font-size: 15px; border-radius: 10px; border: 1px solid var(--card-border); background: var(--bg-color); color: var(--text-color);">
-            </div>
-            <button type="submit" class="btn-primary" style="background: #10b981; padding: 12px 32px;">
-                Load Roster
-            </button>
-        </form>
-    </div>
-
-    <!-- Attendance Form -->
-    {% if attendance_date and students %}
-    <div class="glass-card" style="padding: 0; overflow: hidden;">
-        <form method="post" action="/teacher/mark-attendance/{{ course_code }}">
-            <input type="hidden" name="attendance_date" value="{{ attendance_date }}">
-            
-            <div style="padding: 24px; border-bottom: 1px solid var(--card-border); background: var(--table-header-bg); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-                <h3 style="margin: 0; font-size: 1.1rem; font-weight: 700;">Roster for {{ attendance_date }}</h3>
-                <div style="display: flex; gap: 8px;">
-                    <button type="button" onclick="selectAll(true)" 
-                            style="background: transparent; color: var(--accent-color); border: 1px solid var(--accent-color); padding: 6px 16px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s;">
-                        Select All
-                    </button>
-                    <button type="button" onclick="selectAll(false)" 
-                            style="background: transparent; color: #ef4444; border: 1px solid #ef4444; padding: 6px 16px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s;">
-                        Clear All
-                    </button>
-                </div>
-            </div>
-
-            <div style="overflow-x: auto;">
-                <table style="width: 100%; border-collapse: collapse;">
-                    <thead>
-                        <tr style="text-align: left; background: var(--table-header-bg); color: var(--table-header-text);">
-                            <th style="padding: 16px 24px; font-weight: 600; font-size: 14px;">Student Roll Number</th>
-                            <th style="padding: 16px 24px; font-weight: 600; font-size: 14px; text-align: center;">Presence Toggle</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for student in students %}
-                        <tr style="border-top: 1px solid var(--card-border); transition: background 0.2s;">
-                            <td style="padding: 14px 24px; font-weight: 600;">{{ student.roll_number }}</td>
-                            <td style="padding: 14px 24px; text-align: center;">
-                                <label class="custom-checkbox">
-                                    <input type="checkbox" name="present_{{ student.roll_number }}" 
-                                           class="attendance-checkbox"
-                                           {% if student.is_present %}checked{% endif %}>
-                                    <span class="checkmark"></span>
-                                </label>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <div style="padding: 32px; background: var(--table-header-bg); border-top: 1px solid var(--card-border); text-align: right;">
-                <button type="submit" class="btn-primary" style="background: #10b981; padding: 14px 48px; border-radius: 12px; font-size: 16px;">
-                    Commit Changes to Database
-                </button>
-            </div>
-        </form>
-    </div>
+    {% if feed.records %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Roll no.</th>
+              <th>Student</th>
+              <th>Status</th>
+              <th>Source</th>
+              <th>Note (audit)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in feed.records %}
+              <tr>
+                <td class="mono" style="font-weight:600;">{{ r.roll_number }}</td>
+                <td>{{ r.name }}</td>
+                <td>
+                  <div class="segmented" role="radiogroup" aria-label="Attendance status for {{ r.roll_number }}">
+                    <label>
+                      <input type="radio" name="status_{{ r.student_id }}" value="present" {% if r.status == 'present' %}checked{% endif %}>
+                      Present
+                    </label>
+                    <label>
+                      <input type="radio" name="status_{{ r.student_id }}" value="excused" {% if r.status == 'excused' %}checked{% endif %}>
+                      Excused
+                    </label>
+                    <label>
+                      <input type="radio" name="status_{{ r.student_id }}" value="absent" {% if r.status == 'absent' %}checked{% endif %}>
+                      Absent
+                    </label>
+                  </div>
+                </td>
+                <td>
+                  {% if r.source == 'qr' %}
+                    <span class="badge badge-accent">QR {{ r.time }}</span>
+                  {% elif r.source == 'manual' %}
+                    <span class="badge badge-neutral">Manual{% if r.time %} {{ r.time }}{% endif %}</span>
+                  {% else %}
+                    <span style="color:var(--text-subtle); font-size:0.8rem;">Unmarked</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <input class="input" style="min-height:34px; font-size:0.82rem; min-width:160px;" type="text" name="note_{{ r.student_id }}" value="{{ r.note or '' }}" placeholder="Optional reason">
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card-header" style="border-top:1px solid var(--border); border-bottom:none; justify-content:flex-end;">
+        <button type="submit" class="btn btn-success">Save attendance</button>
+      </div>
+    {% else %}
+      <div class="card-pad" style="color:var(--text-muted); font-size:0.9rem;">
+        No students enrolled in this course yet. <a href="/teacher/courses/{{ course.code }}/roster">Add or import students</a> first.
+      </div>
     {% endif %}
+  </form>
 </div>
+{% endblock %}
 
-<style>
-    /* Custom Checkbox Styling */
-    .custom-checkbox {
-        display: inline-block;
-        position: relative;
-        cursor: pointer;
-        font-size: 22px;
-        user-select: none;
-        width: 24px;
-        height: 24px;
-    }
-    .custom-checkbox input {
-        position: absolute;
-        opacity: 0;
-        cursor: pointer;
-        height: 0;
-        width: 0;
-    }
-    .checkmark {
-        position: absolute;
-        top: 0;
-        left: 0;
-        height: 24px;
-        width: 24px;
-        background-color: var(--bg-color);
-        border: 2px solid var(--card-border);
-        border-radius: 6px;
-        transition: all 0.2s;
-    }
-    .custom-checkbox:hover input ~ .checkmark {
-        border-color: #10b981;
-    }
-    .custom-checkbox input:checked ~ .checkmark {
-        background-color: #10b981;
-        border-color: #10b981;
-    }
-    .checkmark:after {
-        content: "";
-        position: absolute;
-        display: none;
-    }
-    .custom-checkbox input:checked ~ .checkmark:after {
-        display: block;
-    }
-    .custom-checkbox .checkmark:after {
-        left: 8px;
-        top: 3px;
-        width: 5px;
-        height: 10px;
-        border: solid white;
-        border-width: 0 2px 2px 0;
-        transform: rotate(45deg);
-    }
-</style>
-
+{% block scripts %}
 <script>
-function selectAll(checked) {
-    document.querySelectorAll('.attendance-checkbox').forEach(checkbox => {
-        checkbox.checked = checked;
-    });
-}
+(function () {
+  function setAll(val) {
+    document.querySelectorAll('input[type="radio"][value="' + val + '"]').forEach(el => { el.checked = true; });
+    if (window.qrasToast) window.qrasToast("Marked all as " + val + ". Click Save changes to commit.");
+  }
+  const p = document.getElementById("markAllPresent");
+  const a = document.getElementById("markAllAbsent");
+  if (p) p.addEventListener("click", () => setAll("present"));
+  if (a) a.addEventListener("click", () => setAll("absent"));
+})();
 </script>
 {% endblock %}

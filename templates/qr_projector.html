@@ -1,0 +1,311 @@
+{% extends 'base.html' %}
+{% block title %}Live QR: {{ course.code }}{% endblock %}
+{% block body_class %}projector-body{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<div class="projector-shell" data-session-id="{{ session.id }}" data-started-at="{{ started_at_iso }}" data-rotation="{{ session.rotation_seconds }}">
+  <header class="projector-top">
+    <div class="projector-course">
+      <span class="projector-code">{{ course.code }}</span>
+      <div>
+        <div style="font-weight:700; font-size:1.15rem; line-height:1.2;">{{ course.title }}</div>
+        <div style="font-size:0.84rem; color:#94a3b8;">
+          {{ session.title or session.session_date.isoformat() }} &middot; {{ session.session_date.isoformat() }}
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <span id="statusBadge" class="badge {% if session.status == 'active' %}badge-success{% elif session.status == 'paused' %}badge-warning{% else %}badge-neutral{% endif %}" style="font-size:0.84rem; padding:5px 12px;">
+        <span class="{% if session.status == 'active' %}live-dot{% endif %}"></span>
+        <span id="statusText">{{ session.status|capitalize }}</span>
+      </span>
+      <span id="networkBadge" class="badge {% if session.enforce_subnet and not global_skip_network %}badge-accent{% else %}badge-neutral{% endif %}" style="font-size:0.82rem; padding:5px 12px;">
+        {% if global_skip_network %}
+          Network check bypassed (env)
+        {% elif session.enforce_subnet %}
+          Campus subnet /{{ session.subnet_prefix }} enforced
+        {% else %}
+          Mobile &amp; Wi-Fi allowed
+        {% endif %}
+      </span>
+      <a href="/teacher/dashboard/{{ course.code }}" class="proj-btn">Back to course</a>
+    </div>
+  </header>
+
+  <main class="projector-main">
+    <section class="qr-stage" aria-label="Live rotating QR code">
+      {% if qr_state.active and qr_state.qr_b64 %}
+        <img id="qrImage" class="qr-image" src="data:image/png;base64,{{ qr_state.qr_b64 }}" alt="Rotating attendance QR code for {{ course.code }}">
+      {% else %}
+        <div id="qrPausedBox" style="width:min(70vw,400px); height:min(70vw,400px); display:flex; flex-direction:column; align-items:center; justify-content:center; border:2px dashed #cbd5e1; border-radius:16px; color:#475569; text-align:center; padding:24px;">
+          <strong style="font-size:1.3rem; margin-bottom:6px;">Session {{ session.status }}</strong>
+          <span style="font-size:0.95rem;">Resume or start a new session to display a live QR code.</span>
+        </div>
+        <img id="qrImage" class="qr-image" style="display:none;" alt="Rotating attendance QR code for {{ course.code }}">
+      {% endif %}
+
+      <div class="qr-progress-track" aria-hidden="true">
+        <div id="qrBar" class="qr-progress-bar"></div>
+      </div>
+
+      <div class="qr-caption tabular">
+        <span id="qrCountdown">Next code in {{ qr_state.expires_in|int }}s</span>
+        <span>HMAC-SHA256 &middot; {{ session.rotation_seconds }}s cycle</span>
+      </div>
+    </section>
+
+    <aside class="projector-side">
+      <div class="proj-panel">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px;">
+          <div>
+            <div style="font-size:0.82rem; color:#94a3b8; font-weight:600; margin-bottom:4px;">Checked in</div>
+            <div class="proj-count">
+              <span id="presentCount">{{ feed.present_count + feed.excused_count }}</span>
+              <span style="font-size:1.5rem; color:#94a3b8; font-weight:600;">/ <span id="enrolledCount">{{ feed.enrolled_count }}</span></span>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:0.82rem; color:#94a3b8; font-weight:600; margin-bottom:4px;">Elapsed</div>
+            <div id="elapsedTimer" class="mono tabular" style="font-size:1.6rem; font-weight:700;">00:00</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="proj-panel">
+        <div style="font-size:0.82rem; color:#94a3b8; font-weight:600; margin-bottom:10px;">Session controls</div>
+        <div class="proj-controls">
+          <button id="pauseResumeBtn" type="button" class="proj-btn" data-action="{% if session.status == 'paused' %}resume{% else %}pause{% endif %}">
+            {% if session.status == 'paused' %}Resume{% else %}Pause{% endif %} <span class="kbd">Space</span>
+          </button>
+          <button id="rotateNowBtn" type="button" class="proj-btn">
+            Rotate <span class="kbd">R</span>
+          </button>
+          <button id="toggleSubnetBtn" type="button" class="proj-btn">
+            {% if session.enforce_subnet %}Allow mobile data{% else %}Enforce subnet{% endif %}
+          </button>
+          <button id="fullscreenBtn" type="button" class="proj-btn">
+            Fullscreen <span class="kbd">F</span>
+          </button>
+          <a href="/teacher/sessions/{{ session.id }}/manual" class="proj-btn">Manual grid</a>
+          <form method="post" action="/teacher/sessions/{{ session.id }}/control" style="margin:0;" id="endSessionForm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="end">
+            <button type="submit" class="proj-btn proj-btn-danger">End session <span class="kbd">E</span></button>
+          </form>
+        </div>
+      </div>
+
+      <div class="proj-panel" style="flex:1;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:0.86rem; font-weight:600; color:#e2e8f0;">Recent check-ins</span>
+          <a href="/teacher/sessions/{{ session.id }}/export.csv" style="font-size:0.8rem; color:#93c5fd;">Export CSV</a>
+        </div>
+        <div id="feedList" class="proj-feed-list">
+          {% set checked_in = feed.records | selectattr('status', 'in', ['present', 'excused']) | list %}
+          {% if checked_in %}
+            {% for r in checked_in[:20] %}
+              <div class="proj-feed-item">
+                <span><strong class="mono">{{ r.roll_number }}</strong> &middot; {{ r.name }}</span>
+                <span class="mono tabular" style="color:#5eead4; font-size:0.8rem;">{{ r.time }}</span>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div style="color:#94a3b8; font-size:0.86rem; padding:12px 0;">Waiting for students to scan the QR code...</div>
+          {% endif %}
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const root = document.querySelector(".projector-shell");
+  const sessionId = root.dataset.sessionId;
+  const startedAt = new Date(root.dataset.startedAt).getTime();
+  const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+
+  const qrImage = document.getElementById("qrImage");
+  const qrBar = document.getElementById("qrBar");
+  const qrCountdown = document.getElementById("qrCountdown");
+  const statusBadge = document.getElementById("statusBadge");
+  const statusText = document.getElementById("statusText");
+  const networkBadge = document.getElementById("networkBadge");
+  const pauseResumeBtn = document.getElementById("pauseResumeBtn");
+  const rotateNowBtn = document.getElementById("rotateNowBtn");
+  const toggleSubnetBtn = document.getElementById("toggleSubnetBtn");
+  const fullscreenBtn = document.getElementById("fullscreenBtn");
+  const presentCount = document.getElementById("presentCount");
+  const enrolledCount = document.getElementById("enrolledCount");
+  const feedList = document.getElementById("feedList");
+  const elapsedTimer = document.getElementById("elapsedTimer");
+
+  let status = "{{ session.status }}";
+  let rotationSec = Number(root.dataset.rotation) || 20;
+  let expiresIn = Number({{ qr_state.expires_in | tojson }}) || rotationSec;
+  let lastTick = performance.now();
+  let refreshing = false;
+
+  function updateElapsed() {
+    const secs = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    const m = String(Math.floor(secs / 60)).padStart(2, "0");
+    const s = String(secs % 60).padStart(2, "0");
+    elapsedTimer.textContent = m + ":" + s;
+  }
+
+  function applyQrState(data) {
+    status = data.status;
+    rotationSec = data.rotation_seconds || rotationSec;
+    expiresIn = Number(data.expires_in) || 0;
+    lastTick = performance.now();
+
+    statusText.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+    statusBadge.className = "badge " + (status === "active" ? "badge-success" : status === "paused" ? "badge-warning" : "badge-neutral");
+
+    if (typeof data.enforce_subnet === "boolean") {
+      networkBadge.textContent = data.enforce_subnet
+        ? "Campus subnet /{{ session.subnet_prefix }} enforced"
+        : "Mobile & Wi-Fi allowed";
+      networkBadge.className = "badge " + (data.enforce_subnet ? "badge-accent" : "badge-neutral");
+      toggleSubnetBtn.textContent = data.enforce_subnet ? "Allow mobile data" : "Enforce subnet";
+    }
+
+    if (status === "paused") {
+      pauseResumeBtn.dataset.action = "resume";
+      pauseResumeBtn.innerHTML = 'Resume <span class="kbd">Space</span>';
+    } else if (status === "active") {
+      pauseResumeBtn.dataset.action = "pause";
+      pauseResumeBtn.innerHTML = 'Pause <span class="kbd">Space</span>';
+    }
+
+    if (data.active && data.qr_b64) {
+      qrImage.src = "data:image/png;base64," + data.qr_b64;
+      qrImage.style.display = "block";
+      const box = document.getElementById("qrPausedBox");
+      if (box) box.style.display = "none";
+    } else {
+      qrImage.style.display = "none";
+      qrBar.style.transform = "scaleX(0)";
+      qrCountdown.textContent = status === "paused" ? "Session paused" : "Session ended";
+    }
+  }
+
+  async function fetchQr(force) {
+    if (refreshing || status === "ended") return;
+    refreshing = true;
+    try {
+      const res = await fetch("/teacher/api/sessions/" + sessionId + "/qr" + (force ? "?force=true" : ""), {
+        headers: { "Accept": "application/json" }
+      });
+      if (res.ok) applyQrState(await res.json());
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  async function fetchFeed() {
+    try {
+      const res = await fetch("/teacher/api/sessions/" + sessionId + "/feed", {
+        headers: { "Accept": "application/json" }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      presentCount.textContent = data.present_count + data.excused_count;
+      enrolledCount.textContent = data.enrolled_count;
+
+      const checkedIn = data.records.filter(r => r.status === "present" || r.status === "excused");
+      if (!checkedIn.length) {
+        feedList.innerHTML = '<div style="color:#94a3b8; font-size:0.86rem; padding:12px 0;">Waiting for students to scan the QR code...</div>';
+        return;
+      }
+      checkedIn.sort((a, b) => (b.time || "").localeCompare(a.time || ""));
+      feedList.innerHTML = "";
+      checkedIn.slice(0, 20).forEach(r => {
+        const row = document.createElement("div");
+        row.className = "proj-feed-item";
+        const left = document.createElement("span");
+        const rollEl = document.createElement("strong");
+        rollEl.className = "mono";
+        rollEl.textContent = r.roll_number;
+        left.appendChild(rollEl);
+        left.appendChild(document.createTextNode(" · " + r.name));
+        const right = document.createElement("span");
+        right.className = "mono tabular";
+        right.style.color = r.status === "excused" ? "#fbbf24" : "#5eead4";
+        right.style.fontSize = "0.8rem";
+        right.textContent = r.time || r.status;
+        row.appendChild(left);
+        row.appendChild(right);
+        feedList.appendChild(row);
+      });
+    } catch (e) {}
+  }
+
+  async function postControl(action) {
+    const body = new URLSearchParams({ action: action, csrf_token: csrfToken });
+    const res = await fetch("/teacher/sessions/" + sessionId + "/control", {
+      method: "POST",
+      headers: { "Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString()
+    });
+    if (res.ok) applyQrState(await res.json());
+  }
+
+  function frame(now) {
+    const dt = (now - lastTick) / 1000;
+    lastTick = now;
+    if (status === "active") {
+      expiresIn -= dt;
+      if (expiresIn <= 0.15) {
+        expiresIn = 0;
+        qrBar.style.transform = "scaleX(0)";
+        qrCountdown.textContent = "Rotating...";
+        fetchQr(false);
+      } else {
+        const ratio = Math.max(0, Math.min(1, expiresIn / rotationSec));
+        qrBar.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
+        qrCountdown.textContent = "Next code in " + Math.ceil(expiresIn) + "s";
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  pauseResumeBtn.addEventListener("click", () => postControl(pauseResumeBtn.dataset.action));
+  rotateNowBtn.addEventListener("click", () => postControl("rotate"));
+  toggleSubnetBtn.addEventListener("click", () => postControl("toggle_subnet"));
+  fullscreenBtn.addEventListener("click", () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      postControl(pauseResumeBtn.dataset.action);
+    } else if (e.key.toLowerCase() === "r") {
+      postControl("rotate");
+    } else if (e.key.toLowerCase() === "f") {
+      fullscreenBtn.click();
+    } else if (e.key.toLowerCase() === "e") {
+      if (confirm("End this attendance session? Students will no longer be able to scan.")) {
+        document.getElementById("endSessionForm").submit();
+      }
+    }
+  });
+
+  updateElapsed();
+  setInterval(updateElapsed, 1000);
+  setInterval(fetchFeed, 3000);
+  requestAnimationFrame(frame);
+})();
+</script>
+{% endblock %}

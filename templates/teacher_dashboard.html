@@ -1,79 +1,237 @@
 {% extends 'base.html' %}
+{% block title %}{{ course.code }} Dashboard{% endblock %}
+
 {% block content %}
-<div style="max-width: 1100px; margin: 40px auto; padding: 0 20px;">
-    <!-- Header -->
-    <div style="margin-bottom: 40px;">
-        <h1 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.02em;">
-            Teacher <span style="color: #10b981;">Dashboard</span>
-        </h1>
-        <p style="opacity: 0.7; font-size: 1.1rem;">Managing attendance for: <span style="font-weight: 700; color: #10b981;">{{ course_code }}</span></p>
+<div class="container">
+  <div class="page-head">
+    <div>
+      <div class="breadcrumb"><a href="/teacher">Courses</a> / <span class="mono">{{ course.code }}</span></div>
+      <h1 class="page-title">{{ course.title }}</h1>
+      <p class="page-subtitle">
+        <span class="mono">{{ course.code }}</span> &middot; Section {{ course.section }} &middot; {{ course.department }}
+        {% if course.semester %}&middot; {{ course.semester }}{% endif %}
+        &middot; Threshold {{ course.min_attendance_pct }}%
+      </p>
     </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a href="/teacher/courses/{{ course.code }}/roster" class="btn btn-secondary">Roster &amp; CSV import</a>
+      <a href="/teacher/courses/{{ course.code }}/export.csv" class="btn btn-secondary">Export semester CSV</a>
+    </div>
+  </div>
 
-    <!-- Quick Actions -->
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; margin-bottom: 48px;">
-        <a href="/teacher/qr-attendance/{{ course_code }}" style="text-decoration: none; color: inherit;">
-            <div class="glass-card" style="padding: 32px; text-align: center; border-left: 6px solid var(--accent-color); transition: transform 0.2s;">
-                <div style="font-size: 32px; margin-bottom: 12px;">🛡️</div>
-                <h3 style="margin: 0 0 8px; font-size: 1.1rem; font-weight: 700;">QR Attendance</h3>
-                <p style="font-size: 13px; opacity: 0.6; margin-bottom: 16px;">Generate secure, time-bound QR codes for the session.</p>
-                <div class="btn-primary" style="font-size: 13px; padding: 10px 20px; width: 100%;">Start Session</div>
-            </div>
-        </a>
-        <a href="/teacher/manual-attendance/{{ course_code }}" style="text-decoration: none; color: inherit;">
-            <div class="glass-card" style="padding: 32px; text-align: center; border-left: 6px solid #10b981; transition: transform 0.2s;">
-                <div style="font-size: 32px; margin-bottom: 12px;">✍️</div>
-                <h3 style="margin: 0 0 8px; font-size: 1.1rem; font-weight: 700;">Manual Entry</h3>
-                <p style="font-size: 13px; opacity: 0.6; margin-bottom: 16px;">Manually mark or edit student attendance records.</p>
-                <div class="btn-primary" style="font-size: 13px; padding: 10px 20px; width: 100%; background: #10b981;">Update Records</div>
-            </div>
-        </a>
-        <div class="glass-card" style="padding: 32px; text-align: center; border-left: 6px solid #f59e0b; opacity: 0.8;">
-            <div style="font-size: 32px; margin-bottom: 12px;">📊</div>
-            <h3 style="margin: 0 0 8px; font-size: 1.1rem; font-weight: 700;">Reports</h3>
-            <p style="font-size: 13px; opacity: 0.6; margin-bottom: 16px;">Download detailed attendance reports as CSV/Excel.</p>
-            <div class="btn-primary" style="font-size: 13px; padding: 10px 20px; width: 100%; background: #f59e0b; cursor: not-allowed;">Coming Soon</div>
-        </div>
-    </div>
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if notice %}
+    <div class="alert alert-success" role="status">{{ notice }}</div>
+  {% endif %}
 
-    <!-- Attendance Table Card -->
-    <div class="glass-card" style="padding: 0; overflow: hidden;">
-        <div style="padding: 24px; border-bottom: 1px solid var(--card-border); background: var(--table-header-bg); display: flex; justify-content: space-between; align-items: center;">
-            <h3 style="margin: 0; font-size: 1.25rem; font-weight: 700;">Student Persistence Records</h3>
-            <span style="font-size: 12px; font-weight: 700; color: #10b981; background: rgba(16, 185, 129, 0.1); padding: 4px 12px; border-radius: 50px;">Live Data</span>
-        </div>
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse;">
-                <thead>
-                    <tr style="text-align: left; background: var(--table-header-bg); color: var(--table-header-text);">
-                        <th style="padding: 16px 24px; font-weight: 600; font-size: 14px;">Roll Number</th>
-                        <th style="padding: 16px 24px; font-weight: 600; font-size: 14px; text-align: center;">Total Classes</th>
-                        <th style="padding: 16px 24px; font-weight: 600; font-size: 14px; text-align: center;">Attended</th>
-                        <th style="padding: 16px 24px; font-weight: 600; font-size: 14px;">Attendance %</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for record in attendance_records %}
-                    <tr style="border-top: 1px solid var(--card-border); transition: background 0.2s;">
-                        <td style="padding: 16px 24px; font-weight: 600;">{{ record.roll_number }}</td>
-                        <td style="padding: 16px 24px; text-align: center; opacity: 0.8;">{{ record.total }}</td>
-                        <td style="padding: 16px 24px; text-align: center; opacity: 0.8;">{{ record.attended }}</td>
-                        <td style="padding: 16px 24px;">
-                            <div style="display: flex; align-items: center; gap: 12px;">
-                                <div style="flex: 1; height: 8px; background: var(--table-header-bg); border-radius: 4px; overflow: hidden; min-width: 120px;">
-                                    <div style="height: 100%; width: {{ record.percentage }}%; background: {% if record.percentage >= 75 %}#10b981{% elif record.percentage >= 60 %}#f59e0b{% else %}#ef4444{% endif %};"></div>
-                                </div>
-                                <span style="font-weight: 700; min-width: 50px;">{{ '%.1f'|format(record.percentage) }}%</span>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+  {% if summary.active_session %}
+    <div class="alert alert-info" style="align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+      <span>
+        <strong>Session in progress:</strong>
+        {{ summary.active_session.title or summary.active_session.session_date.isoformat() }}
+        ({{ summary.active_session.status }})
+      </span>
+      <div style="display:flex; gap:8px;">
+        <a href="/teacher/sessions/{{ summary.active_session.id }}/project" class="btn btn-primary btn-sm">Open projector QR</a>
+        <a href="/teacher/sessions/{{ summary.active_session.id }}/manual" class="btn btn-secondary btn-sm">Manual grid</a>
+      </div>
     </div>
+  {% endif %}
+
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-label">Enrolled students</div>
+      <div class="metric-value">{{ summary.enrolled_count }}</div>
+      <div class="metric-note">Active roster</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Sessions conducted</div>
+      <div class="metric-value">{{ summary.total_sessions }}</div>
+      <div class="metric-note">QR and manual</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Class average</div>
+      <div class="metric-value" style="color:{% if summary.total_sessions > 0 and summary.avg_attendance_pct < course.min_attendance_pct %}var(--danger){% else %}var(--success){% endif %};">
+        {% if summary.total_sessions > 0 %}{{ '%.1f'|format(summary.avg_attendance_pct) }}%{% else %}--{% endif %}
+      </div>
+      <div class="metric-note">Present + excused</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Below {{ course.min_attendance_pct }}%</div>
+      <div class="metric-value" style="color:{% if summary.shortage_count > 0 %}var(--danger){% else %}var(--text){% endif %};">{{ summary.shortage_count }}</div>
+      <div class="metric-note">Shortage warnings</div>
+    </div>
+  </div>
+
+  <div class="split-layout" style="margin-bottom:24px;">
+    <section class="card card-pad">
+      <h2 class="card-title" style="margin-bottom:4px;">Start rotating QR session</h2>
+      <p class="card-meta" style="margin:0 0 18px;">Opens a projector-ready QR display with automatic token rotation.</p>
+
+      <form method="post" action="/teacher/courses/{{ course.code }}/sessions" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="field">
+          <label for="session_date">Session date</label>
+          <input class="input tabular" type="date" id="session_date" name="session_date" value="{{ today_date }}" required>
+        </div>
+
+        <div class="field">
+          <label for="title">Topic / label</label>
+          <input class="input" type="text" id="title" name="title" placeholder="e.g. Lecture 7: Database Design">
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="rotation_seconds">Rotate every</label>
+            <select class="select" id="rotation_seconds" name="rotation_seconds">
+              <option value="15">15s (strict)</option>
+              <option value="20" {% if default_rotation == 20 %}selected{% endif %}>20s (default)</option>
+              <option value="30" {% if default_rotation == 30 %}selected{% endif %}>30s (large hall)</option>
+              <option value="60">60s (extended)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="subnet_prefix">Subnet prefix</label>
+            <select class="select" id="subnet_prefix" name="subnet_prefix">
+              <option value="24" {% if default_prefix == 24 %}selected{% endif %}>/24 (room LAN)</option>
+              <option value="16" {% if default_prefix == 16 %}selected{% endif %}>/16 (campus)</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" name="enforce_subnet" value="1">
+          <div>
+            <strong>Require same campus Wi-Fi subnet</strong>
+            <span>Leave unchecked if students scan over mobile data or NAT-routed campus Wi-Fi. You can toggle this live during the session.</span>
+          </div>
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Launch live QR session</button>
+      </form>
+    </section>
+
+    <section class="card" style="overflow:hidden;">
+      <div class="card-header">
+        <h2 class="card-title">Recent sessions</h2>
+        <span class="card-meta tabular">{{ summary.sessions|length }} recorded</span>
+      </div>
+      {% if summary.sessions %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Session</th>
+                <th>Status</th>
+                <th>Network</th>
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for sess in summary.sessions[:12] %}
+                <tr>
+                  <td class="mono tabular" style="white-space:nowrap;">{{ sess.session_date.isoformat() }}</td>
+                  <td>
+                    <div style="font-weight:600;">{{ sess.title or 'Lecture' }}</div>
+                    <div style="font-size:0.76rem; color:var(--text-subtle);">Rotates {{ sess.rotation_seconds }}s</div>
+                  </td>
+                  <td>
+                    {% if sess.status == 'active' %}
+                      <span class="badge badge-success"><span class="live-dot"></span> Active</span>
+                    {% elif sess.status == 'paused' %}
+                      <span class="badge badge-warning">Paused</span>
+                    {% else %}
+                      <span class="badge badge-neutral">Ended</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if sess.enforce_subnet %}
+                      <span class="badge badge-accent">Subnet /{{ sess.subnet_prefix }}</span>
+                    {% else %}
+                      <span class="badge badge-neutral">Any network</span>
+                    {% endif %}
+                  </td>
+                  <td class="num" style="white-space:nowrap;">
+                    {% if sess.status != 'ended' %}
+                      <a class="btn btn-primary btn-sm" href="/teacher/sessions/{{ sess.id }}/project">QR</a>
+                    {% endif %}
+                    <a class="btn btn-secondary btn-sm" href="/teacher/sessions/{{ sess.id }}/manual">Manual</a>
+                    <a class="btn btn-ghost btn-sm" href="/teacher/sessions/{{ sess.id }}/export.csv">CSV</a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="card-pad" style="color:var(--text-muted); font-size:0.9rem;">
+          No sessions yet. Start your first QR session using the form on the left.
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="card" style="overflow:hidden;">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Student attendance summary</h2>
+        <div class="card-meta">Students below {{ course.min_attendance_pct }}% are flagged for shortage follow-up.</div>
+      </div>
+      <a href="/teacher/courses/{{ course.code }}/export.csv" class="btn btn-secondary btn-sm">Download CSV</a>
+    </div>
+    {% if summary.roster %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Roll no.</th>
+              <th>Student</th>
+              <th class="center">Present</th>
+              <th class="center">Excused</th>
+              <th class="center">Absent</th>
+              <th>Attendance %</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in summary.roster %}
+              <tr>
+                <td class="mono" style="font-weight:600;">{{ row.roll_number }}</td>
+                <td>{{ row.name }}</td>
+                <td class="center tabular">{{ row.present }}</td>
+                <td class="center tabular">{{ row.excused }}</td>
+                <td class="center tabular">{{ row.absent }}</td>
+                <td>
+                  <div class="progress-cell">
+                    <div class="progress-track">
+                      <div class="progress-fill {% if row.below_threshold %}danger{% elif row.percentage < (course.min_attendance_pct + 10) %}warn{% endif %}" style="width: {{ row.percentage }}%;"></div>
+                    </div>
+                    <span class="tabular" style="font-weight:700; min-width:46px; text-align:right;">{{ '%.1f'|format(row.percentage) }}%</span>
+                  </div>
+                </td>
+                <td>
+                  {% if row.total == 0 %}
+                    <span class="badge badge-neutral">Pending</span>
+                  {% elif row.below_threshold %}
+                    <span class="badge badge-danger">Shortage</span>
+                  {% else %}
+                    <span class="badge badge-success">Eligible</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-pad" style="color:var(--text-muted); font-size:0.9rem;">
+        No students enrolled yet. <a href="/teacher/courses/{{ course.code }}/roster">Import a CSV roster</a> to begin.
+      </div>
+    {% endif %}
+  </section>
 </div>
-
-<style>
-    .glass-card:hover { border-color: var(--accent-color); }
-</style>
 {% endblock %}

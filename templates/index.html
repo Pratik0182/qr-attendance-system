@@ -1,40 +1,78 @@
 {% extends 'base.html' %}
+{% block title %}Classroom Attendance{% endblock %}
+
 {% block content %}
-<div style="max-width: 900px; margin: 80px auto; padding: 0 20px;">
-    <div style="text-align: center; margin-bottom: 60px;">
-        <h1 style="font-size: 3.5rem; font-weight: 900; margin-bottom: 16px; letter-spacing: -0.04em;">
-            Welcome to <span style="color: var(--accent-color);">QR Attendance</span>
-        </h1>
-        <p style="font-size: 1.25rem; opacity: 0.7; max-width: 600px; margin: 0 auto;">
-            The modern, secure, and effortless way to manage attendance at National Institute of Technology Delhi.
-        </p>
+<div class="landing-shell">
+  <section class="landing-hero">
+    <div>
+      <h1 class="landing-title">Classroom attendance built to stop proxy scans.</h1>
+      <p class="landing-lead">
+        Faculty project a rotating, HMAC-signed QR code from the lectern. Students check in from their phones in seconds, with optional campus Wi-Fi checks and instant CSV exports.
+      </p>
+
+      <div class="portal-grid">
+        <a href="/student/login" class="portal-card">
+          <div class="portal-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+              <path d="M6 12v5c0 1.66 2.69 3 6 3s6-1.34 6-3v-5"></path>
+            </svg>
+          </div>
+          <h2>Student portal</h2>
+          <p>Scan the classroom QR code, track subject-wise percentages, and catch below-75% warnings early.</p>
+          <span class="btn btn-primary btn-block">Student sign in</span>
+        </a>
+
+        <a href="/teacher/login" class="portal-card">
+          <div class="portal-icon faculty" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+              <path d="M2 20h20M8 20l1-4M16 20l-1-4"></path>
+            </svg>
+          </div>
+          <h2>Faculty portal</h2>
+          <p>Run rotating QR sessions, manage rosters via CSV, override statuses with notes, and export records.</p>
+          <span class="btn btn-success btn-block">Faculty sign in</span>
+        </a>
+      </div>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px;">
-        <a href="/student/login" style="text-decoration: none; color: inherit;">
-            <div class="glass-card" style="text-align: center; padding: 48px 32px; transition: transform 0.2s, border-color 0.2s; border-width: 2px;">
-                <div style="font-size: 48px; margin-bottom: 24px;">🎓</div>
-                <h2 style="font-size: 24px; font-weight: 800; margin-bottom: 12px;">Student Portal</h2>
-                <p style="opacity: 0.7; font-size: 14px; margin-bottom: 24px;">View your attendance history, scan QR codes, and track your academic progress.</p>
-                <div class="btn-primary" style="width: 100%;">Access Student Login</div>
-            </div>
-        </a>
-        
-        <a href="/teacher/login" style="text-decoration: none; color: inherit;">
-            <div class="glass-card" style="text-align: center; padding: 48px 32px; transition: transform 0.2s, border-color 0.2s; border-width: 2px;">
-                <div style="font-size: 48px; margin-bottom: 24px;">👨‍🏫</div>
-                <h2 style="font-size: 24px; font-weight: 800; margin-bottom: 12px;">Teacher Portal</h2>
-                <p style="opacity: 0.7; font-size: 14px; margin-bottom: 24px;">Generate secure QR codes, manage student records, and generate reports.</p>
-                <div class="btn-primary" style="width: 100%; background: #10b981;">Access Teacher Login</div>
-            </div>
-        </a>
+    <div class="preview-card" aria-hidden="true">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <span class="course-code">CSBB254</span>
+        <span class="badge badge-success"><span class="live-dot"></span> Rotating every 20s</span>
+      </div>
+      <div style="margin-top:8px; font-weight:700; font-size:1.05rem;">Software Engineering, Sec A</div>
+      <div style="font-size:0.82rem; color:var(--text-subtle);">Lecture 08: Security &amp; Testing</div>
+
+      <div class="preview-qr-box">
+        <svg width="168" height="168" viewBox="0 0 21 21" shape-rendering="crispEdges">
+          <rect width="21" height="21" fill="#ffffff"/>
+          <path fill="#0f172a" d="M0,0h7v7h-7z M1,1v5h5v-5z M2,2h3v3h-3z M14,0h7v7h-7z M15,1v5h5v-5z M16,2h3v3h-3z M0,14h7v7h-7z M1,15v5h5v-5z M2,16h3v3h-3z M9,0h2v1h-2z M8,2h1v3h-1z M10,2h2v2h-2z M9,5h1v2h-1z M11,6h2v1h-2z M0,9h2v1h-2z M3,8h2v2h-2z M6,9h3v1h-3z M10,8h1v3h-1z M12,9h3v1h-3z M16,8h2v2h-2z M19,9h2v1h-2z M2,11h3v1h-3z M7,11h2v2h-2z M11,12h2v1h-2z M14,11h1v3h-1z M16,12h2v2h-2z M19,11h2v2h-2z M9,14h2v2h-2z M12,14h1v3h-1z M8,17h2v2h-2z M11,18h3v1h-3z M15,16h3v2h-3z M19,15h2v3h-2z M10,20h2v1h-2z M14,19h2v2h-2z M18,19h3v2h-3z"/>
+        </svg>
+      </div>
+
+      <div class="preview-meter"><div class="preview-meter-fill"></div></div>
+      <div style="display:flex; justify-content:space-between; font-size:0.84rem; color:var(--text-muted);" class="tabular">
+        <span>Next rotation in 14s</span>
+        <strong style="color:var(--text);">14 / 16 present</strong>
+      </div>
     </div>
+  </section>
+
+  <section class="feature-strip">
+    <div class="feature-item">
+      <h3>HMAC-signed rotating tokens</h3>
+      <p>Each QR code expires in 15 to 30 seconds and binds to an active session nonce, blocking forwarded screenshots.</p>
+    </div>
+    <div class="feature-item">
+      <h3>Per-session network control</h3>
+      <p>Verify classroom subnets safely behind reverse proxies, or toggle off for halls using mobile data and NAT Wi-Fi.</p>
+    </div>
+    <div class="feature-item">
+      <h3>Database-backed audit trail</h3>
+      <p>Unique constraints stop duplicate check-ins. Manual overrides preserve source and timestamp for department records.</p>
+    </div>
+  </section>
 </div>
-
-<style>
-    .glass-card:hover {
-        transform: translateY(-8px);
-        border-color: var(--accent-color);
-    }
-</style>
 {% endblock %}

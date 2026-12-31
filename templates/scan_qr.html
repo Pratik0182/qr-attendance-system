@@ -1,124 +1,269 @@
 {% extends 'base.html' %}
+{% block title %}Scan QR{% endblock %}
+
 {% block content %}
-<div style="max-width: 600px; margin: 40px auto; padding: 0 20px;">
-    <!-- Header -->
-    <div style="text-align: center; margin-bottom: 40px;">
-        <h1 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.02em;">
-            Secure <span style="color: var(--accent-color);">Scanner</span>
-        </h1>
-        <p style="opacity: 0.7; font-size: 1.1rem;">Ready to mark attendance for: <span style="font-weight: 700; color: var(--accent-color);">{{ roll_number }}</span></p>
+<div class="container">
+  <div class="scanner-card">
+    <div style="text-align:center; margin-bottom:20px;">
+      <div class="breadcrumb"><a href="/student/attendance/{{ roll_number }}">Overview</a> / Scan QR</div>
+      <h1 class="page-title">Scan attendance QR</h1>
+      <p class="page-subtitle">Point your camera at the instructor's screen for roll <span class="mono" style="font-weight:600;">{{ roll_number }}</span>.</p>
     </div>
 
-    {% if error %}
-    <div style="background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 16px; border-radius: 12px; margin-bottom: 32px; font-size: 14px; text-align: center; border: 1px solid rgba(239, 68, 68, 0.2); font-weight: 600;">
-        ⚠️ {{ error }}
-    </div>
-    {% endif %}
-
-    {% if success %}
-    <div style="background: rgba(16, 185, 129, 0.1); color: #10b981; padding: 16px; border-radius: 12px; margin-bottom: 32px; font-size: 14px; text-align: center; border: 1px solid rgba(16, 185, 129, 0.2); font-weight: 600;">
-        ✅ {{ success }}
-    </div>
-    {% endif %}
-
-    <!-- Scanner Interface -->
-    <div class="glass-card" style="padding: 24px; text-align: center; position: relative;">
-        <div style="position: relative; width: 100%; max-width: 400px; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #000; box-shadow: 0 20px 50px rgba(0,0,0,0.3);">
-            <video id="video" style="width: 100%; display: block;"></video>
-            <canvas id="canvas" style="display: none;"></canvas>
-            
-            <!-- Scan Overlay -->
-            <div id="scan-overlay" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; border: 40px solid rgba(0,0,0,0.5); pointer-events: none;">
-                <div style="position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent-color); box-shadow: 0 0 15px var(--accent-color); animation: scanline 2.5s infinite linear;"></div>
-                <div style="width: 100%; height: 100%; border: 2px solid rgba(255,255,255,0.2); border-radius: 8px;"></div>
+    <div id="feedbackBox">
+      {% if feedback %}
+        {% set is_ok = feedback.outcome in ['present', 'already_marked'] %}
+        <div class="alert {% if feedback.outcome == 'present' %}alert-success{% elif feedback.outcome == 'already_marked' %}alert-info{% else %}alert-error{% endif %}" role="status" style="display:block;">
+          <strong>
+            {% if feedback.outcome == 'present' %}Marked present
+            {% elif feedback.outcome == 'already_marked' %}Already checked in
+            {% elif feedback.outcome == 'expired' %}QR expired
+            {% elif feedback.outcome == 'network_error' %}Network mismatch
+            {% elif feedback.outcome == 'not_enrolled' %}Not enrolled
+            {% elif feedback.outcome == 'inactive' %}Session paused
+            {% else %}Could not verify QR{% endif %}
+          </strong>
+          <div style="margin-top:4px; font-weight:400;">{{ feedback.message }}</div>
+          {% if feedback.meta and feedback.meta.marked_at %}
+            <div class="mono" style="margin-top:6px; font-size:0.78rem; opacity:0.85;">Recorded at {{ feedback.meta.marked_at }}</div>
+          {% endif %}
+          {% if is_ok %}
+            <div style="margin-top:12px;">
+              <a href="/student/attendance/{{ roll_number }}" class="btn btn-sm btn-primary">View attendance summary</a>
             </div>
-            
-            <!-- Loading Indicator -->
-            <div id="loading" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: #000; color: white;">
-                <div style="text-align: center;">
-                    <div style="width: 40px; height: 40px; border: 3px solid rgba(255,255,255,0.3); border-top-color: var(--accent-color); border-radius: 50%; animation: spin 0.8s infinite linear; margin: 0 auto 16px;"></div>
-                    <span style="font-size: 12px; font-weight: 600; opacity: 0.6;">Initializing Camera...</span>
-                </div>
-            </div>
+          {% endif %}
         </div>
-        
-        <p style="margin-top: 24px; font-size: 14px; font-weight: 600; opacity: 0.7;">Align QR code within the frame to scan</p>
+      {% endif %}
     </div>
 
-    <!-- Manual Input Option -->
-    <div style="margin-top: 32px; text-align: center;">
-        <p style="font-size: 13px; opacity: 0.5; margin-bottom: 16px;">Having trouble scanning?</p>
-        <form id="manual-form" method="post" action="/student/submit-attendance/{{ roll_number }}" 
-              style="display: flex; flex-direction: column; align-items: center; gap: 12px;">
-            <input type="text" id="qr-result" name="qr_token" required 
-                   style="width: 100%; max-width: 300px; padding: 14px 16px; font-size: 14px; border-radius: 10px; border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-color); text-align: center;"
-                   placeholder="Paste token or enter manually">
-            <button type="submit" class="btn-primary" style="width: 100%; max-width: 300px; padding: 14px;">
-                Submit Attendance Code
-            </button>
+    <div class="card card-pad" style="margin-bottom:16px;" id="scannerCard" {% if feedback and feedback.outcome in ['present', 'already_marked'] %}data-confirmed="true"{% endif %}>
+      <div class="scanner-frame" id="scannerFrame">
+        <video id="video" playsinline muted></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+        <div class="scanner-reticle" aria-hidden="true"></div>
+        <div id="cameraStatus" class="scanner-status">
+          {% if feedback and feedback.outcome in ['present', 'already_marked'] %}
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M8 12l2.5 2.5L16 9"></path>
+            </svg>
+            <div style="font-weight:700; font-size:1rem; color:#f8fafc;">Attendance recorded</div>
+            <div style="font-size:0.82rem; color:#94a3b8;">You can close this page or tap Scan again for another class.</div>
+          {% else %}
+            <div style="font-weight:600;">Starting camera...</div>
+            <div style="font-size:0.8rem; color:#94a3b8;">Allow camera permission to scan automatically.</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:14px; flex-wrap:wrap;">
+        <span id="scannerHint" style="font-size:0.82rem; color:var(--text-muted);">
+          {% if feedback and feedback.outcome in ['present', 'already_marked'] %}Check-in complete.{% else %}Waiting for QR code...{% endif %}
+        </span>
+        <button id="rescanBtn" type="button" class="btn btn-secondary btn-sm" {% if not (feedback and feedback.outcome in ['present', 'already_marked']) %}style="display:none;"{% endif %}>Scan again</button>
+      </div>
+    </div>
+
+    <details class="disclosure">
+      <summary>
+        <span>Paste QR token manually</span>
+        <span style="font-size:0.78rem; color:var(--text-subtle);">Fallback</span>
+      </summary>
+      <div class="disclosure-body">
+        <form id="manualForm" method="post" action="/student/submit-attendance/{{ roll_number }}" class="form-stack" style="margin-top:12px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="field">
+            <label for="qr-result">Token string</label>
+            <input class="input mono" type="text" id="qr-result" name="qr_token" placeholder="Paste token from QR scanner" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Submit attendance code</button>
         </form>
-    </div>
+      </div>
+    </details>
+  </div>
 </div>
+{% endblock %}
 
-<style>
-    @keyframes scanline {
-        0% { transform: translateY(0); opacity: 0; }
-        10% { opacity: 1; }
-        90% { opacity: 1; }
-        100% { transform: translateY(320px); opacity: 0; }
-    }
-    @keyframes spin {
-        to { transform: rotate(360deg); }
-    }
-    #video:focus { outline: none; }
-</style>
-
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+{% block scripts %}
 <script>
-const video = document.getElementById('video');
-const canvas = document.getElementById('canvas');
-const context = canvas.getContext('2d');
-const loading = document.getElementById('loading');
-let scanning = true;
+(function () {
+  const rollNumber = {{ roll_number | tojson }};
+  const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+  const video = document.getElementById("video");
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const cameraStatus = document.getElementById("cameraStatus");
+  const scannerHint = document.getElementById("scannerHint");
+  const feedbackBox = document.getElementById("feedbackBox");
+  const rescanBtn = document.getElementById("rescanBtn");
 
-navigator.mediaDevices.getUserMedia({ 
-    video: { 
-        facingMode: 'environment',
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
-    } 
-})
-.then(function(stream) {
-    video.srcObject = stream;
-    video.setAttribute('playsinline', true);
-    video.play();
-    loading.style.display = 'none';
-    requestAnimationFrame(tick);
-})
-.catch(function(err) {
-    console.log("Camera access failed:", err);
-    loading.innerHTML = '<div style="color: #ef4444; padding: 20px;">Camera access denied. Please use the manual input below.</div>';
-});
+  let scanning = true;
+  let busy = false;
+  let detector = null;
+  let jsQrLoaded = false;
 
-function tick() {
+  if ("BarcodeDetector" in window) {
+    try {
+      detector = new BarcodeDetector({ formats: ["qr_code"] });
+    } catch (e) {
+      detector = null;
+    }
+  }
+
+  function loadJsQr() {
+    if (jsQrLoaded || window.jsQR) { jsQrLoaded = true; return; }
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js";
+    s.onload = () => { jsQrLoaded = true; };
+    document.head.appendChild(s);
+  }
+
+  function renderFeedback(data) {
+    const titles = {
+      present: "Marked present",
+      already_marked: "Already checked in",
+      expired: "QR expired",
+      network_error: "Network mismatch",
+      not_enrolled: "Not enrolled",
+      inactive: "Session paused",
+      rate_limited: "Too many attempts",
+      invalid: "Could not verify QR"
+    };
+    const cls = data.outcome === "present"
+      ? "alert-success"
+      : data.outcome === "already_marked"
+        ? "alert-info"
+        : "alert-error";
+
+    const box = document.createElement("div");
+    box.className = "alert " + cls;
+    box.style.display = "block";
+    box.setAttribute("role", "status");
+
+    const title = document.createElement("strong");
+    title.textContent = titles[data.outcome] || "Attendance status";
+    box.appendChild(title);
+
+    const msg = document.createElement("div");
+    msg.style.marginTop = "4px";
+    msg.style.fontWeight = "400";
+    msg.textContent = data.message || "";
+    box.appendChild(msg);
+
+    if (data.meta && data.meta.marked_at) {
+      const ts = document.createElement("div");
+      ts.className = "mono";
+      ts.style.marginTop = "6px";
+      ts.style.fontSize = "0.78rem";
+      ts.textContent = "Recorded at " + data.meta.marked_at;
+      box.appendChild(ts);
+    }
+
+    if (data.outcome === "present" || data.outcome === "already_marked") {
+      const wrap = document.createElement("div");
+      wrap.style.marginTop = "12px";
+      const link = document.createElement("a");
+      link.href = "/student/attendance/" + encodeURIComponent(rollNumber);
+      link.className = "btn btn-sm btn-primary";
+      link.textContent = "View attendance summary";
+      wrap.appendChild(link);
+      box.appendChild(wrap);
+    }
+
+    feedbackBox.innerHTML = "";
+    feedbackBox.appendChild(box);
+  }
+
+  async function submitToken(token) {
+    if (busy) return;
+    busy = true;
+    scanning = false;
+    scannerHint.textContent = "Verifying signed token...";
+
+    try {
+      const body = new URLSearchParams({ qr_token: token, csrf_token: csrfToken });
+      const res = await fetch("/student/submit-attendance/" + encodeURIComponent(rollNumber), {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: body.toString()
+      });
+      const data = await res.json();
+      renderFeedback(data);
+      scannerHint.textContent = data.outcome === "present" ? "Check-in complete." : "Tap Scan again to retry.";
+      if (data.outcome === "present" && navigator.vibrate) {
+        navigator.vibrate(80);
+      }
+    } catch (err) {
+      renderFeedback({ outcome: "invalid", message: "Network error while submitting attendance. Try again." });
+    } finally {
+      busy = false;
+      rescanBtn.style.display = "inline-flex";
+    }
+  }
+
+  async function tick() {
     if (!scanning) return;
-
     if (video.readyState === video.HAVE_ENOUGH_DATA) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        
-        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-        const code = jsQR(imageData.data, imageData.width, imageData.height);
-        
-        if (code) {
-            scanning = false;
-            document.getElementById('qr-result').value = code.data;
-            document.getElementById('manual-form').submit();
+      try {
+        if (detector) {
+          const codes = await detector.detect(video);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            await submitToken(codes[0].rawValue);
             return;
+          }
+        } else if (window.jsQR) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = window.jsQR(imageData.data, imageData.width, imageData.height);
+          if (code && code.data) {
+            await submitToken(code.data);
+            return;
+          }
         }
+      } catch (e) {}
     }
     requestAnimationFrame(tick);
-}
+  }
+
+  function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      cameraStatus.innerHTML = '<div style="font-weight:600; color:#fca5a5;">Camera unavailable</div><div style="font-size:0.8rem; color:#cbd5e1;">Use HTTPS or paste the QR token manually below.</div>';
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    }).then(stream => {
+      video.srcObject = stream;
+      video.play();
+      cameraStatus.style.display = "none";
+      requestAnimationFrame(tick);
+    }).catch(() => {
+      cameraStatus.innerHTML = '<div style="font-weight:600; color:#fca5a5;">Camera permission denied</div><div style="font-size:0.8rem; color:#cbd5e1;">Enable camera access in browser settings or use the manual fallback below.</div>';
+    });
+  }
+
+  rescanBtn.addEventListener("click", () => {
+    scanning = true;
+    rescanBtn.style.display = "none";
+    scannerHint.textContent = "Waiting for QR code...";
+    cameraStatus.style.display = "flex";
+    cameraStatus.innerHTML = '<div style="font-weight:600;">Starting camera...</div><div style="font-size:0.8rem; color:#94a3b8;">Allow camera permission to scan automatically.</div>';
+    startCamera();
+  });
+
+  if (!detector) loadJsQr();
+
+  const alreadyConfirmed = document.getElementById("scannerCard").dataset.confirmed === "true";
+  if (alreadyConfirmed) {
+    scanning = false;
+  } else {
+    startCamera();
+  }
+})();
 </script>
 {% endblock %}

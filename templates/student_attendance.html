@@ -1,228 +1,232 @@
 {% extends 'base.html' %}
+{% block title %}My Attendance{% endblock %}
+
 {% block content %}
-<div style="max-width: 1100px; margin: 40px auto; padding: 0 20px;">
-    <!-- Header -->
-    <div style="margin-bottom: 40px;">
-        <h1 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.02em;">
-            Attendance <span style="color: var(--accent-color);">Dashboard</span>
-        </h1>
-        <p style="opacity: 0.7; font-size: 1.1rem;">Welcome back! Here is your attendance record for Roll: <span style="font-weight: 700; color: var(--accent-color);">{{ roll_number }}</span></p>
+<div class="container">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">{{ student.name or roll_number }}</h1>
+      <p class="page-subtitle">
+        Roll <span class="mono" style="font-weight:600;">{{ roll_number }}</span>
+        {% if student.program %}&middot; {{ student.program }}{% endif %}
+      </p>
     </div>
+    <a href="/student/scan-qr/{{ roll_number }}" class="btn btn-primary btn-lg">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="6" height="6" rx="1"></rect>
+        <rect x="15" y="3" width="6" height="6" rx="1"></rect>
+        <rect x="3" y="15" width="6" height="6" rx="1"></rect>
+        <path d="M15 15h3v3h-3zM21 15v6M15 21h3"></path>
+      </svg>
+      Scan classroom QR
+    </a>
+  </div>
 
-    <!-- Attendance Table Card -->
-    <div class="glass-card" style="margin-bottom: 40px; padding: 0; overflow: hidden;">
-        <div style="padding: 24px; border-bottom: 1px solid var(--card-border); background: var(--table-header-bg);">
-            <h3 style="margin: 0; font-size: 1.25rem; font-weight: 700;">Subject-wise Summary</h3>
-        </div>
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse;">
-                <thead>
-                    <tr style="text-align: left; background: var(--table-header-bg); color: var(--table-header-text);">
-                        <th style="padding: 16px 24px; font-weight: 600; font-size: 14px;">Subject Code</th>
-                        <th style="padding: 16px 24px; font-weight: 600; font-size: 14px;">Total Classes</th>
-                        <th style="padding: 16px 24px; font-weight: 600; font-size: 14px;">Attended</th>
-                        <th style="padding: 16px 24px; font-weight: 600; font-size: 14px;">Attendance %</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for code, data in attendance_data.items() %}
-                    <tr style="border-top: 1px solid var(--card-border); transition: background 0.2s;">
-                        <td style="padding: 16px 24px; font-weight: 600;">{{ code }}</td>
-                        <td style="padding: 16px 24px; opacity: 0.8;">{{ data.total }}</td>
-                        <td style="padding: 16px 24px; opacity: 0.8;">{{ data.attended }}</td>
-                        <td style="padding: 16px 24px;">
-                            <div style="display: flex; align-items: center; gap: 12px;">
-                                <div style="flex: 1; height: 8px; background: var(--table-header-bg); border-radius: 4px; overflow: hidden; min-width: 100px;">
-                                    <div style="height: 100%; width: {{ data.percentage }}%; background: {% if data.percentage >= 75 %}#10b981{% elif data.percentage >= 60 %}#f59e0b{% else %}#ef4444{% endif %};"></div>
-                                </div>
-                                <span style="font-weight: 700; min-width: 50px;">{{ '%.1f'|format(data.percentage) }}%</span>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+  {% if summary.shortage_courses > 0 %}
+    <div class="alert alert-warning" role="alert">
+      <span>
+        <strong>Attendance shortage alert:</strong>
+        You are below the minimum threshold in {{ summary.shortage_courses }} course{% if summary.shortage_courses > 1 %}s{% endif %}. Check the required classes count below.
+      </span>
     </div>
+  {% endif %}
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 32px;">
-        <!-- Calendar Section -->
-        <div class="glass-card" style="padding: 32px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-                <h3 id="calendarMonth" style="margin: 0; font-size: 1.25rem; font-weight: 800;">Month Year</h3>
-                <div style="display: flex; gap: 8px;">
-                    <button id="prevMonth" class="btn-nav">←</button>
-                    <button id="nextMonth" class="btn-nav">→</button>
-                </div>
-            </div>
-            
-            <table style="width: 100%; border-collapse: separate; border-spacing: 6px;">
-                <thead>
-                    <tr style="text-align: center; opacity: 0.5; font-size: 12px; font-weight: 700; text-transform: uppercase;">
-                        <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
-                    </tr>
-                </thead>
-                <tbody id="calendarBody">
-                    <!-- JS populated -->
-                </tbody>
-            </table>
-
-            <div style="margin-top: 24px; display: flex; gap: 16px; font-size: 12px; font-weight: 600;">
-                <div style="display: flex; align-items: center; gap: 6px;">
-                    <div style="width: 12px; height: 12px; background: #10b981; border-radius: 3px;"></div> Present
-                </div>
-                <div style="display: flex; align-items: center; gap: 6px;">
-                    <div style="width: 12px; height: 12px; background: #ef4444; border-radius: 3px;"></div> Absent
-                </div>
-            </div>
-        </div>
-
-        <!-- Dates Present Per Subject -->
-        <div class="glass-card" style="padding: 32px;">
-            <h3 style="margin: 0 0 24px; font-size: 1.25rem; font-weight: 800;">Presence History</h3>
-            <div style="max-height: 400px; overflow-y: auto; padding-right: 12px;">
-                {% for code, months in present_dates_by_subject_grouped.items() %}
-                    <div style="margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--card-border);">
-                        <div style="font-weight: 700; color: var(--accent-color); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-                            <span style="font-size: 1.2rem;">📘</span> {{ code }}
-                        </div>
-                        {% if months %}
-                            {% for month_label, days in months.items() %}
-                                <div style="margin-bottom: 8px;">
-                                    <span style="font-weight: 600; font-size: 13px; opacity: 0.7;">{{ month_label }}:</span>
-                                    <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">
-                                        {% for day in days %}
-                                            <span style="background: var(--table-header-bg); padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600;">{{ day }}</span>
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                            {% endfor %}
-                        {% else %}
-                            <div style="font-size: 13px; opacity: 0.5; font-style: italic;">No attendance recorded yet.</div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-            </div>
-        </div>
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-label">Overall attendance</div>
+      <div class="metric-value" style="color:{% if summary.total_classes > 0 and summary.overall_pct < app_min_attendance_pct %}var(--danger){% else %}var(--success){% endif %};">
+        {% if summary.total_classes > 0 %}{{ '%.1f'|format(summary.overall_pct) }}%{% else %}--{% endif %}
+      </div>
+      <div class="metric-note">Across {{ summary.courses|length }} courses</div>
     </div>
+    <div class="metric-card">
+      <div class="metric-label">Classes attended</div>
+      <div class="metric-value">{{ summary.attended_classes }}</div>
+      <div class="metric-note">Of {{ summary.total_classes }} conducted</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Enrolled courses</div>
+      <div class="metric-value">{{ summary.courses|length }}</div>
+      <div class="metric-note">Current term</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Shortage warnings</div>
+      <div class="metric-value" style="color:{% if summary.shortage_courses > 0 %}var(--danger){% else %}var(--text){% endif %};">{{ summary.shortage_courses }}</div>
+      <div class="metric-note">Below {{ app_min_attendance_pct }}% target</div>
+    </div>
+  </div>
+
+  {% if summary.courses %}
+    <div class="student-courses-grid">
+      {% set circumference = 150.796 %}
+      {% for c in summary.courses %}
+        {% set dash = (c.percentage / 100.0) * circumference %}
+        <article class="card card-pad">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px;">
+            <span class="course-code">{{ c.code }}</span>
+            {% if c.total == 0 %}
+              <span class="badge badge-neutral">No sessions</span>
+            {% elif c.below_threshold %}
+              <span class="badge badge-danger">Below {{ c.min_pct }}%</span>
+            {% else %}
+              <span class="badge badge-success">On track</span>
+            {% endif %}
+          </div>
+          <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 60 60" aria-hidden="true">
+              <circle class="ring-bg" cx="30" cy="30" r="24"></circle>
+              <circle
+                class="ring-fg {% if c.below_threshold %}danger{% elif c.percentage < c.min_pct + 10 %}warn{% endif %}"
+                cx="30" cy="30" r="24"
+                stroke-dasharray="{{ '%.2f'|format(dash) }} {{ '%.2f'|format(circumference) }}"
+              ></circle>
+            </svg>
+            <div style="min-width:0;">
+              <div class="tabular" style="font-size:1.35rem; font-weight:800; line-height:1.1;">
+                {% if c.total > 0 %}{{ '%.1f'|format(c.percentage) }}%{% else %}--{% endif %}
+              </div>
+              <div style="font-size:0.86rem; font-weight:600; color:var(--text); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ c.title }}</div>
+              <div class="tabular" style="font-size:0.78rem; color:var(--text-subtle);">
+                {{ c.attended }}/{{ c.total }} attended{% if c.excused > 0 %} ({{ c.excused }} excused){% endif %}
+              </div>
+            </div>
+          </div>
+          {% if c.below_threshold and c.classes_needed > 0 %}
+            <div style="margin-top:12px; font-size:0.8rem; color:var(--danger); font-weight:600;">
+              Attend the next {{ c.classes_needed }} consecutive class{% if c.classes_needed > 1 %}es{% endif %} to reach {{ c.min_pct }}%.
+            </div>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card card-pad" style="margin-bottom:24px; color:var(--text-muted);">
+      You are not enrolled in any courses yet. Ask your department faculty to add your roll number.
+    </div>
+  {% endif %}
+
+  <div class="two-col">
+    <section class="card card-pad">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 class="card-title" id="calendarMonth">Calendar</h2>
+        <div style="display:flex; gap:6px;">
+          <button id="prevMonth" class="icon-btn" type="button" aria-label="Previous month">&larr;</button>
+          <button id="nextMonth" class="icon-btn" type="button" aria-label="Next month">&rarr;</button>
+        </div>
+      </div>
+      <table class="calendar-grid">
+        <thead>
+          <tr><th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th></tr>
+        </thead>
+        <tbody id="calendarBody"></tbody>
+      </table>
+      <div style="display:flex; gap:14px; margin-top:14px; font-size:0.78rem; color:var(--text-muted);">
+        <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:10px; height:10px; border-radius:3px; background:var(--success);"></span>Present</span>
+        <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:10px; height:10px; border-radius:3px; background:var(--warning);"></span>Excused</span>
+        <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:10px; height:10px; border-radius:3px; background:var(--danger-soft); border:1px solid var(--danger-border);"></span>Absent</span>
+      </div>
+    </section>
+
+    <section class="card" style="overflow:hidden;">
+      <div class="card-header">
+        <h2 class="card-title">Recent history</h2>
+        <span class="card-meta tabular">Latest {{ summary.history|length }}</span>
+      </div>
+      {% if summary.history %}
+        <div class="table-wrap" style="max-height:360px; overflow-y:auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Course</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for h in summary.history %}
+                <tr>
+                  <td class="mono tabular" style="white-space:nowrap; font-size:0.82rem;">{{ h.date.isoformat() }}</td>
+                  <td>
+                    <div style="font-weight:600; font-size:0.85rem;">{{ h.course_code }}</div>
+                    <div style="font-size:0.76rem; color:var(--text-subtle);">{{ h.session_title }}</div>
+                  </td>
+                  <td>
+                    {% if h.status == 'present' %}
+                      <span class="badge badge-success">Present{% if h.time %} {{ h.time }}{% endif %}</span>
+                    {% elif h.status == 'excused' %}
+                      <span class="badge badge-warning">Excused</span>
+                    {% else %}
+                      <span class="badge badge-danger">Absent</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="card-pad" style="color:var(--text-muted); font-size:0.9rem;">No attendance history recorded yet.</div>
+      {% endif %}
+    </section>
+  </div>
 </div>
+{% endblock %}
 
-<style>
-    .btn-nav {
-        background: var(--table-header-bg);
-        border: none;
-        color: var(--text-color);
-        width: 36px;
-        height: 36px;
-        border-radius: 8px;
-        cursor: pointer;
-        font-weight: bold;
-        transition: all 0.2s;
-    }
-    .btn-nav:hover {
-        background: var(--accent-color);
-        color: white;
-    }
-    
-    /* Scrollbar Styling */
-    div::-webkit-scrollbar {
-        width: 6px;
-    }
-    div::-webkit-scrollbar-track {
-        background: transparent;
-    }
-    div::-webkit-scrollbar-thumb {
-        background: var(--card-border);
-        border-radius: 10px;
-    }
-    div::-webkit-scrollbar-thumb:hover {
-        background: var(--accent-color);
-    }
-</style>
-
+{% block scripts %}
 <script>
-const rollNumber = "{{ roll_number }}";
-const calendarMonth = document.getElementById('calendarMonth');
-const calendarBody = document.getElementById('calendarBody');
-const prevMonthBtn = document.getElementById('prevMonth');
-const nextMonthBtn = document.getElementById('nextMonth');
+(function () {
+  const rollNumber = {{ roll_number | tojson }};
+  const monthLabel = document.getElementById("calendarMonth");
+  const body = document.getElementById("calendarBody");
+  let currentYear = new Date().getFullYear();
+  let currentMonth = new Date().getMonth();
 
-let currentYear, currentMonth;
+  async function renderCalendar(year, month) {
+    const label = new Date(year, month, 1).toLocaleString("default", { month: "long", year: "numeric" });
+    monthLabel.textContent = label;
+    const url = "/student/attendance-data/" + encodeURIComponent(rollNumber) + "?year=" + year + "&month=" + (month + 1);
+    const res = await fetch(url, { headers: { "Accept": "application/json" } });
+    if (!res.ok) return;
+    const data = await res.json();
+    const map = {};
+    (data.days || []).forEach(d => { map[d.day] = d.status; });
 
-function getMonthName(year, month) {
-    const d = new Date(year, month, 1);
-    return d.toLocaleString('default', { month: 'long', year: 'numeric' });
-}
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    body.innerHTML = "";
+    let day = 1;
 
-function renderCalendar(year, month) {
-    fetch(`/student/attendance-data/${rollNumber}?year=${year}&month=${month+1}`)
-        .then(res => res.json())
-        .then(data => {
-            calendarMonth.textContent = getMonthName(year, month);
-            calendarBody.innerHTML = '';
-            const firstDayOfMonth = new Date(year, month, 1);
-            const lastDayOfMonth = new Date(year, month + 1, 0);
-            const daysInMonth = lastDayOfMonth.getDate();
-            const startDay = firstDayOfMonth.getDay();
-            let dayCounter = 1;
-            let attendanceMap = {};
-            data.days.forEach(day => attendanceMap[day.day] = day.status);
-            
-            for (let row = 0; row < 6; row++) {
-                const tr = document.createElement('tr');
-                let hasCells = false;
-                for (let col = 0; col < 7; col++) {
-                    const td = document.createElement('td');
-                    td.style.width = '40px';
-                    td.style.height = '40px';
-                    td.style.textAlign = 'center';
-                    td.style.borderRadius = '8px';
-                    td.style.fontSize = '14px';
-                    td.style.fontWeight = '600';
-                    
-                    if (row === 0 && col < startDay) {
-                        td.textContent = '';
-                    } else if (dayCounter <= daysInMonth) {
-                        hasCells = true;
-                        td.textContent = dayCounter;
-                        const status = attendanceMap[dayCounter] || 'none';
-                        if (status === 'present') {
-                            td.style.background = '#10b981';
-                            td.style.color = 'white';
-                        } else if (status === 'absent') {
-                            td.style.background = '#ef4444';
-                            td.style.color = 'white';
-                        } else {
-                            td.style.background = 'var(--table-header-bg)';
-                            td.style.opacity = '0.5';
-                        }
-                        dayCounter++;
-                    }
-                    tr.appendChild(td);
-                }
-                if (hasCells || row === 0) calendarBody.appendChild(tr);
-            }
-        });
-}
-
-function changeMonth(offset) {
-    currentMonth += offset;
-    if (currentMonth < 0) {
-        currentMonth = 11;
-        currentYear--;
-    } else if (currentMonth > 11) {
-        currentMonth = 0;
-        currentYear++;
+    for (let r = 0; r < 6; r++) {
+      const tr = document.createElement("tr");
+      let has = false;
+      for (let c = 0; c < 7; c++) {
+        const td = document.createElement("td");
+        if (r === 0 && c < firstDay || day > daysInMonth) {
+          td.className = "cal-empty";
+        } else {
+          has = true;
+          td.textContent = day;
+          const st = map[day] || "none";
+          td.className = "cal-" + st;
+          day++;
+        }
+        tr.appendChild(td);
+      }
+      if (has) body.appendChild(tr);
     }
+  }
+
+  document.getElementById("prevMonth").addEventListener("click", () => {
+    currentMonth--;
+    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
     renderCalendar(currentYear, currentMonth);
-}
-
-const today = new Date();
-currentYear = today.getFullYear();
-currentMonth = today.getMonth();
-renderCalendar(currentYear, currentMonth);
-
-prevMonthBtn.onclick = () => changeMonth(-1);
-nextMonthBtn.onclick = () => changeMonth(1);
+  });
+  document.getElementById("nextMonth").addEventListener("click", () => {
+    currentMonth++;
+    if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+    renderCalendar(currentYear, currentMonth);
+  });
+  renderCalendar(currentYear, currentMonth);
+})();
 </script>
 {% endblock %}
